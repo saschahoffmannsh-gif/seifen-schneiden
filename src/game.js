@@ -31,7 +31,7 @@ import { CutRig } from './cutRig.js';
 import { DECO_ITEMS, DECO_GROUPS, phaseOf, groupOf } from './decoItems.js';
 import { KNIFE_X, SKEW_RISE, poseKnife, syncSlope } from './cutGeom.js';
 // Schneide-Kamera im Spiel (SS-14). Der Startbildschirm behält ZOOM_FIT_*/CLOSE_DIR aus cutGeom.js.
-const STATION_CAM = { dir: [0, 0.62, 1], fitW: 2.55, fitH: 3.2, ly: 0.88, lz: -0.22 };   // Theke + offene Schachtel, Wandregal mit den Seifen oben im Bild
+const STATION_CAM = { dir: [0, 0.58, 1], fitW: 2.4, fitH: 2.95, ly: 0.78, lz: -0.18 };   // schlankeres Dock: Schachtel und Wandregal größer im Bild
 const CUT_CAM = { dir: new THREE.Vector3(0.2, 1.15, 1).normalize(), fitW: 3.2, fitH: 3.9, lookDy: 0.3 };
 
 const FILL_CAP = 40, FILL_MAX_KINDS = 4;     // Teile pro Füllungs-Sorte, verschiedene Füllungen
@@ -107,12 +107,19 @@ export class Game {
         if (st === 'packed') this.swipeStart(e);
         return;
       }
-      // SS-19: kein Küchenregal mehr – während des Schneidens kein Seifen-Wechsel per Tipp ins Regal
-      if (st === 'cutting') return;
+      // Während des Schneidens: andere Seife im Wandregal antippen (nur kurzer Tipp, kein Wisch)
+      if (st === 'cutting') {
+        const i = this.shelf.pick(this.tapNdc, this.camera, this.isAvailable);
+        if (i >= 0) {
+          this.switchTap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), i };
+          this.cutHeld = 'stale';
+        }
+        return;
+      }
       if (st !== 'choose' && st !== 'shelf' && st !== 'pickPkg' && st !== 'pickSoap') return;
-      // Reihenfolge: Schale (Seife holen) > Zettel > Schrank
-      if (st === 'shelf' && this.stocked && this.hitBowl()) {
-        const i = this.nextShelfSlot();
+      // Seife im Wandregal tippen = als Nächste schneiden
+      if (st === 'shelf' && this.stocked) {
+        const i = this.shelf.pick(this.tapNdc, this.camera, this.isAvailable);
         if (i >= 0) { this.pickSoap(i); return; }
       }
       const n = this.notes.pick(this.tapNdc, this.camera);
@@ -334,7 +341,7 @@ export class Game {
     list.forEach((x, i) => { const s = this.supply.get(x.id); this.shelf.setSpares(i, s ? Math.max(0, s.pieces - 1) : 0); this.shelf.setCount(i, s ? s.pieces : 0); });
   }
 
-  /** Geholte Seifen sind bereit (SS-19: kein Regal mehr, die erste Seife kommt später von oben in die Schale). */
+  /** Geholte Seifen stehen auf dem mittleren Wandbrett, bereit zum Antippen. */
   stockShelf() {
     this.state = 'stocking';
     this.stocked = true;
@@ -343,6 +350,7 @@ export class Game {
     this.shelf.setSoaps(list, this.shelfFracs());
     this.updateShelfSupply(list);
     this.shelf.spare.visible = false;
+    this.layoutKitchenShelf();
     sndWood();
     if (this.checkEnough()) this.toShelf();
   }
@@ -427,22 +435,17 @@ export class Game {
     const missing = this.missingSoaps();
     const multi = this.order.items.length > 1 ? `Seife ${this.order.cur + 1} von ${this.order.items.length} · ` : '';
     if (!this.stocked) this.ui.hint('Die Seifen wählst du im Seifenregal – im Menü');
-    else if (missing.length) {
-      const m = this.order.mix.find((x) => x.soap === missing[0]);
-      this.ui.hint(`${multi}${m.soap.name}: ${m.pct / PCT_PER_SLICE} Scheiben für ${m.pct} % – tippe auf die Schale`);
-    } else this.ui.hint(multi + (this.order.additive && !this.additives.includes(this.order.additive) ? `Fast fertig – noch ${this.order.additive.name} hinzufügen` : 'Die Mischung stimmt – jetzt schmelzen'));
+    else if (missing.length) this.ui.hint(multi + 'Seife im Regal tippen');
+    else this.ui.hint(multi + (this.order.additive && !this.additives.includes(this.order.additive) ? `Fast fertig – noch ${this.order.additive.name} hinzufügen` : 'Die Mischung stimmt – jetzt schmelzen'));
+    this.layoutKitchenShelf();
     const acts = [];
     if (!this.stocked) acts.push({ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() });
-    if (this.stocked && missing.length) {
-      const slot = this.nextShelfSlot();
-      if (slot >= 0) acts.push({ label: `✂ ${missing[0].name} schneiden`, alt: true, onClick: () => this.pickSoap(slot) });
-    }
     if (this.stocked) acts.push({ label: '✨ Zusätze', onClick: () => this.openAdditives() });
     if (this.loose.used > 0) acts.push({ label: '🔥 Schmelzen', alt: true, onClick: () => this.toOven() });
     this.ui.actions(acts);
   }
 
-  /** Nächste fehlende Sorte, die noch Stücke hat (für Knopf und Schalen-Tipp). */
+  /** Nächste fehlende Sorte, die noch Stücke hat (hüpfende Seife im Regal). */
   nextShelfSlot() {
     const miss = this.missingSoaps();
     if (!miss.length) return -1;
@@ -458,7 +461,7 @@ export class Game {
     return Math.hypot(_t.x - this.tapNdc.x, (_t.y - this.tapNdc.y) * 0.7) < 0.28;
   }
 
-  /** Seife kommt von oben in die Schale, dann geht das Schneiden los. */
+  /** Seife fliegt vom Wandbrett über die Schale, dann geht das Schneiden los. */
   pickSoap(slot) {
     if (this.state !== 'shelf') return;
     const soap = this.shelf.soaps[slot];
@@ -501,6 +504,8 @@ export class Game {
   /** Andere Seife angetippt: die aktuelle fliegt zurück ins Regal, die neue über die Schale. */
   switchSoap(slot) {
     if (this.state !== 'cutting') return;
+    const soap = this.shelf.soaps[slot];
+    if (soap && this.block.soap && soap.id === this.block.soap.id) return;
     this.stopCutting(slot);
   }
 
@@ -526,6 +531,7 @@ export class Game {
     this.shelf.setSoaps(list, this.shelfFracs()); this.updateShelfSupply(list);
     // das Stück fliegt sichtbar zurück auf seinen Platz im Regal (ist es alle, fliegt nichts zurück)
     const home = list.indexOf(soap);
+    this.layoutKitchenShelf(false, home >= 0 && !usedUp ? home : -1);
     if (home >= 0 && !usedUp) { const ang = this.rig.piecePose(this.shelf.frac[home], _t); this.shelf.flyBack(home, _t, ang); }
     if (!this.checkEnough()) return;
     if (next >= 0) { this.toShelf(); this.pickSoap(next); return; }
@@ -802,6 +808,8 @@ export class Game {
   debugFill(n) {
     if (this.state === 'choose') this.acceptOrder(this.notes.orders.findIndex(Boolean));
     if (!this.order) return false;
+    this.knife.visible = false;
+    if (this.block) { this.block.mesh.visible = false; this.block.slice = -1; }
     const sorts = SOAP_BY_ID.filter(Boolean);
     for (let k = 0; k < n; k++) {
       if (this.barMat.map && !this.keptMaps.has(this.barMat.map)) this.barMat.map.dispose();
@@ -867,7 +875,10 @@ export class Game {
   get packCount() { return this.packReady && this.order && this.order.finished ? this.order.finished.length : 0; }
 
   /** Kachel "Küche": aus der Geschenktheke heraus -> Station abbauen, Seifen warten weiter. */
-  enterKitchen() { if (this.inStation) this.leaveStation(); }
+  enterKitchen() {
+    if (this.inStation) this.leaveStation();
+    if (this.stocked) this.layoutKitchenShelf();
+  }
 
   /** Geschenktheke verlassen (über das Menü): Verpackung/Deko zurück, die Seifen warten weiter. */
   leaveStation() {
@@ -897,13 +908,32 @@ export class Game {
     return out;
   }
 
-  /** Alle noch nicht verpackten fertigen Seifen (neu) auf das Wandbrett stellen. */
-  layoutFinished(animate = false) {
-    const o = this.order, list = (o && o.finished) || [];
-    const n = Math.max(list.length, (o && o.items && o.items.length) || 0, 1);
+  /**
+   * Mittleres Wandbrett: geholte Rezept-Seifen (aufrecht, antippen zum Schneiden) und fertige
+   * Seifen (auf der Längskante, wie bisher) nebeneinander. skipSupply: dieses Stück fliegt gerade
+   * zurück und bleibt unsichtbar, bis es landet.
+   */
+  layoutKitchenShelf(animate = false, skipSupply = -1) {
+    const o = this.order;
+    const done = ((o && o.finished) || []).filter((f) => f && f.mesh && !f.inBox);
+    const reserved = Math.max(done.length, (o && o.items && o.items.length) || 0, 1);
+    const list = (this.shelf && this.shelf.soaps) || [];
+    const fly = this.shelf ? this.shelf.fly : -1;
+    const back = this.shelf ? this.shelf.back : -1;
+    const cuttingId = (this.state === 'cutting' || this.state === 'flying') ? (this.block && this.block.soap && this.block.soap.id) : null;
+    const supplyIdx = [];
+    if (this.shelf) {
+      for (let i = 0; i < 4; i++) {
+        const s = list[i];
+        const show = this.stocked && !this.inStation && s && this.slicesLeft(s.id) > 0
+          && i !== skipSupply && i !== fly && !(cuttingId && s.id === cuttingId);
+        if (show) supplyIdx.push(i);
+        else if (i !== fly && i !== back && i !== skipSupply) this.shelf.hide(i);
+      }
+    }
+    const n = reserved + supplyIdx.length;
     if (this.shelf && this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
-    list.forEach((f, j) => {
-      if (!f || !f.mesh || f.inBox) return;
+    done.forEach((f, j) => {
       const h = this.soapShelf(j, n, f.home = f.home || new THREE.Vector3(), _qq);
       f.toQ = _qq.clone(); f.toS = h.w;
       f.mesh.visible = true;
@@ -913,8 +943,16 @@ export class Game {
         f.mesh.scale.setScalar(f.toS);
       }
     });
+    const BH = BLOCK.ny * CUBE;
+    const scS = n >= 5 ? 0.44 : n >= 4 ? 0.48 : 0.52;
+    supplyIdx.forEach((i, k) => {
+      const h = this.soapShelf(reserved + k, n, _a, null);
+      _a.y = MIDDLE_SHELF.y + (BH * scS) / 2 + 0.014;
+      this.shelf.setHome(i, _a, scS);
+      if (i !== back && i !== fly) this.shelf.showHome(i);
+    });
     if (!animate) return;
-    const last = list[list.length - 1];
+    const last = done[done.length - 1];
     if (!last || !last.mesh || last.inBox) return;
     const fromP = last.mesh.position.clone(), fromQ = last.mesh.quaternion.clone(), fromS = last.mesh.scale.x;
     this.play(0.7, (e, t) => {
@@ -928,6 +966,9 @@ export class Game {
       last.mesh.scale.setScalar(last.toS);
     }, easeOut);
   }
+
+  /** Alle noch nicht verpackten fertigen Seifen (neu) auf das Wandbrett stellen. */
+  layoutFinished(animate = false) { this.layoutKitchenShelf(animate); }
 
   glowSoap(f, on) {
     if (!f || !f.mesh) return;
@@ -964,7 +1005,7 @@ export class Game {
     this.stSoaps = this.order.finished; this.stN = this.stSoaps.length;
     TABLE_SPOT.pkg.x = 0;
     this.camVersion = -1;
-    this.inStation = true; this.stStep = 'table'; this.stTile = null; this.stPick = -1;
+    this.inStation = true; this.stStep = 'table'; this.stTile = null; this.stPick = -1; this.stOptsOpen = false;
     this.shelf.setStation(true);
     if (this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
     let typ = this.pkgType && this.pkgType.unlocked ? this.pkgType : PACKAGE_TYPES[0];
@@ -972,6 +1013,8 @@ export class Game {
     this.pkgType = typ;
     this.lidK = 0;
     this.pkgSlot = -1;
+    this.knife.visible = false;
+    if (this.block) { this.block.mesh.visible = false; this.block.slice = -1; }
     this.bowl.visible = false; this.bowlShadow.visible = false;
     this.stSoaps.forEach((f) => { f.inBox = false; if (f.ry == null) f.ry = 0; });
     this.layoutFinished(false);
@@ -985,7 +1028,7 @@ export class Game {
   openBoxStep() {
     if (!this.stIdle() || this.stStep !== 'table') return;
     this.state = 'packing';
-    this.stStep = 'box'; this.stTile = 'box';
+    this.stStep = 'box'; this.stTile = 'box'; this.stOptsOpen = true;
     this.packages.setBlob(SHADOW_SOAP, 0, 0, 0, 0, 0);
     const i = this.packages.slotOf(this.pkgType.id);
     this.stationBox(i);
@@ -1094,7 +1137,7 @@ export class Game {
     const bowOn = this.deco.applied.some((x) => x.group === 'baender');
     this.ui.station({
       customer: o ? o.customer : '', seq: n > 1 ? `${n} Seifen` : '', wishes, pay: this.stationPay(),
-      tile: this.stTile, options, scroll,
+      tile: this.stTile, options: this.stOptsOpen ? options : [], scroll,
       enabled: { box: step === 'box' || step === 'table', bow: step === 'packed', sticker: step === 'packed' },
       optsOff: !!this.stTile && (this.stTile === 'box') !== (step === 'box'),
       step: { ...STEPS[step], of: 4, done: step === 'table' ? 0 : step === 'box' ? 1 : step === 'lid' ? 2 : 3 },
@@ -1108,7 +1151,8 @@ export class Game {
     if (id === 'box' && this.stStep === 'table') { this.openBoxStep(); return; }
     const ok = id === 'box' ? this.stStep === 'box' : this.stStep === 'packed';
     if (!ok) { this.ui.popup(this.stStep === 'table' ? 'Erst auf „Schachtel“ tippen' : this.stStep === 'box' ? 'Erst Seife rein und Deckel drauf' : this.stStep === 'lid' ? 'Erst den Deckel drauf' : 'Die Schachtel ist schon zu'); return; }
-    this.stTile = id; sndPaper();
+    if (id === this.stTile) { this.stOptsOpen = !this.stOptsOpen; sndPaper(); this.stationUI(this.stOptsOpen); return; }
+    this.stTile = id; this.stOptsOpen = true; sndPaper();
     this.stationUI(true);
   }
 
@@ -1122,10 +1166,13 @@ export class Game {
       return;
     }
     if (x.kind === 'pkg') {
-      if (this.stStep !== 'box' || this.pkgType === x.type) return;
-      this.pkgType = x.type;
-      this.stationBox(this.packages.slotOf(x.type.id));
-      sndCardboard(); haptic(8);
+      if (this.stStep !== 'box') return;
+      this.stOptsOpen = false;
+      if (this.pkgType !== x.type) {
+        this.pkgType = x.type;
+        this.stationBox(this.packages.slotOf(x.type.id));
+        sndCardboard(); haptic(8);
+      }
       this.stationUI();
       return;
     }
@@ -1134,10 +1181,11 @@ export class Game {
     if (this.deco.has(it)) {                       // nochmal antippen = wieder abnehmen
       this.deco.removeLid(it.group);
       this.deco.applied.splice(this.deco.applied.indexOf(it), 1);
+      this.stOptsOpen = false;
       sndFabric(); this.stationUI();
       return;
     }
-    this.placeDeco(it, () => { this.ui.popup(`+${it.bonus} 🪙 ${it.name}`); this.stationUI(); });
+    this.placeDeco(it, () => { this.ui.popup(`+${it.bonus} 🪙 ${it.name}`); this.stOptsOpen = false; this.stationUI(); });
   }
 
   /** Schritt 2: eine Seife im Regal antippen -> sie fliegt in ihr Fach in der Schachtel. */
@@ -1146,6 +1194,7 @@ export class Game {
     if (j == null || j < 0) return;
     const f = this.stSoaps[j];
     if (!f || f.inBox) return;
+    this.stOptsOpen = false;
     this.selectStationSoap(j);
     this.state = 'packing'; this.stBusy = true;
     this.packages.setBlob(SHADOW_SOAP, 0, 0, 0, 0, 0);
@@ -1175,8 +1224,8 @@ export class Game {
     this.state = 'packing';
     this.animLid(1, () => {
       for (const f of this.stSoaps) f.mesh.visible = false;
-      this.stStep = 'packed'; this.state = 'packed'; this.stTile = 'bow';
-      this.stationUI(true);
+      this.stStep = 'packed'; this.state = 'packed'; this.stTile = 'bow'; this.stOptsOpen = false;
+      this.stationUI();
     });
   }
 
@@ -1730,7 +1779,7 @@ export class Game {
     this.now = time;
     this.updateRigAndCamera(dt);
     this.updateViewShift(dt);
-    this.shelf.update(dt, time, -1);   // SS-19: keine hüpfende Regal-Seife mehr
+    this.shelf.update(dt, time, this.state === 'shelf' && this.stocked && !this.inStation ? this.nextShelfSlot() : -1);
     this.notes.update(dt, time, this.state === 'choose');
     // schwebende Deko folgt dem Finger (geglättet) und schaukelt leicht
     if (this.drag) {

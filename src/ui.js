@@ -408,8 +408,7 @@ export function createUI() {
       root.classList.add('show', 'order');
     },
     /**
-     * SS-15 Geschenktheke unten: Wunsch-Karte (Avatar, Wünsche mit Haken, Lohn), Auswahlreihe der gewählten
-     * Kategorie und die Kategorie-Kacheln. d = null blendet alles aus.
+     * SS-21 Geschenktheke: schmale Wunsch-Leiste, Auswahlreihe nur während der Wahl, kompakte Kacheln, ein Aktionsknopf.
      */
     station(d) {
       const root = $('station');
@@ -417,17 +416,17 @@ export function createUI() {
       root.classList.toggle('hidden', !d);
       root.setAttribute('lang', 'de');
       if (!d) { root.innerHTML = ''; return; }
-      const wishes = d.wishes.length ? d.wishes.map((w) => `<span class="sw ${w.ok ? 'ok' : 'miss'}" title="${w.name}">${w.icon}<i>${w.ok ? ICON.check : ICON.close}</i><small>${rich(w.name)}</small></span>`).join('')
-        : '<span class="sw-none">Keine Extrawünsche – einfach schön verpacken</span>';
+      const wishes = d.wishes.length ? d.wishes.map((w) => `<span class="sw ${w.ok ? 'ok' : 'miss'}" title="${w.name}">${w.icon}<i>${w.ok ? ICON.check : ICON.close}</i></span>`).join('') : '';
       const opts = d.options.map((o, k) => `<button class="so${o.sel ? ' sel' : ''}${o.locked ? ' locked' : ''}" data-k="${k}"><img src="${o.thumb}" alt=""><b>${rich(o.name)}</b><small>${o.locked ? `${ICON.lock}${o.cost}` : o.sub}</small></button>`).join('');
-      root.innerHTML = `<div class="st-card ticket"><span class="st-av" style="${avatarStyle(d.customer)}"></span>`
-        + `<div class="st-main"><div class="st-who"><b>${rich(d.customer)}</b> wünscht sich${d.seq ? ` <span class="st-seq">${d.seq}</span>` : ''}</div><div class="st-wishes">${wishes}</div></div>`
+      root.innerHTML = `<div class="st-strip ticket"><span class="st-av" style="${avatarStyle(d.customer)}"></span>`
+        + `<b class="st-name">${rich(d.customer)}</b>${d.seq ? `<span class="st-seq">${d.seq}</span>` : ''}`
+        + (wishes ? `<div class="st-wishes">${wishes}</div>` : '')
         + `<div class="st-pay">${ICON.coin}<b>${d.pay}</b></div></div>`
         + (d.extra ? `<div class="st-extra">${ICON.star}${rich(d.extra)}</div>` : '')
         + (d.options.length ? `<div class="st-opts scroll-x${d.optsOff ? ' off' : ''}" role="listbox">${opts}</div>` : '')
         + `<div class="st-tiles">${TILES.map(([id, name]) => `<button class="st-tile t-${id}${d.tile === id ? ' sel' : ''}${d.enabled && !d.enabled[id] ? ' off' : ''}" data-t="${id}">${TILE_ICON[id]}<b>${name}</b></button>`).join('')}</div>`
         + (d.step ? `<${d.step.onClick ? 'button' : 'div'} class="st-step${d.step.onClick ? ' btn' : ''}"><span class="st-dots">${Array.from({ length: d.step.of }, (_, k) => `<i class="${k < d.step.done ? 'done' : k === d.step.n - 1 ? 'now' : ''}"></i>`).join('')}</span>${ICON[d.step.icon] || ''}<b>${rich(d.step.text)}</b></${d.step.onClick ? 'button' : 'div'}>` : '');
-      const card = root.querySelector('.st-card'); root.style.setProperty('--st-card-h', `${card.offsetHeight}px`);
+      const card = root.querySelector('.st-strip'); if (card) root.style.setProperty('--st-card-h', `${card.offsetHeight}px`);
       for (const b of root.querySelectorAll('.st-tile')) b.onclick = () => d.onTile(b.dataset.t);
       const row = root.querySelector('.st-opts');
       const touch = { x: 0, y: 0, left: 0, moved: false };

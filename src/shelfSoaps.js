@@ -221,7 +221,6 @@ export class ShelfSoaps {
     for (let i = 0; i < MAX; i++) {
       const soap = this.soaps[i];
       if (!soap || (fracs && fracs[i] === 0)) { this.hide(i); continue; }   // Sorte ganz aufgebraucht
-      this.layoutHome(i);
       _c.setRGB(soap.base[0], soap.base[1], soap.base[2], THREE.SRGBColorSpace);
       this.body.setColorAt(i, _c); this.face.setColorAt(i, _c.set(1, 1, 1));
       this.tile.array[i] = soap.id + (hasMotif(soap) ? 100 : 0);
@@ -231,15 +230,28 @@ export class ShelfSoaps {
     this.blob.instanceMatrix.needsUpdate = true;
   }
 
-  /** Stapel in Fach i: Skalierung (passt unter den Bogen) und Lage des obersten Stücks (das fliegt). */
+  /** Heimat auf dem mittleren Wandbrett (gleiche Leiste wie fertige Seifen). */
+  setHome(i, pos, scale) {
+    this.hs[i] = scale;
+    this.home[i].copy(pos);
+  }
+
+  showHome(i) {
+    if (i < 0 || !this.soaps[i]) { if (i >= 0) this.hide(i); return; }
+    this.place(i, this.home[i], this.hs[i], 0, 0);
+    this.setBlobAt(i);
+  }
+
   layoutHome(i) {
-    this.hs[i] = 0.85;
-    this.home[i].set(0, 2.35, 0.12);                        // SS-19: kommt von oben, nicht vom Regal
+    const sc = 0.5;
+    this.hs[i] = sc;
+    this.home[i].set(0, MIDDLE_SHELF.y + BH * sc / 2 + 0.014, SHELF_Z + 0.05);
   }
   setBlobAt(i) {
-    const k = this.hs[i];
-    _m.compose(_p.set(compX(this.comp(i)), FLOOR_Y + 0.003, LIE_Z), _q.identity(), _s.set(BW * k * 1.5, 1, BH * k * 1.35));
+    const k = this.hs[i], h = this.home[i];
+    _m.compose(_p.set(h.x, h.y - BH * k / 2 + 0.003, h.z), _q.identity(), _s.set(BW * k * 1.4, 1, BD * k * 1.4));
     this.blob.setMatrixAt(i, _m);
+    this.blob.instanceMatrix.needsUpdate = true;
   }
 
   /** n Ersatzstücke UNTER dem obersten Stück in Fach i (0 = keins). */
@@ -248,7 +260,6 @@ export class ShelfSoaps {
     if (this.spareN[i] === n) return;
     this.spareN[i] = n; this.drawSpares();
     if (!this.soaps[i]) return;
-    this.layoutHome(i);
     /* Stapel nicht mehr sichtbar in der Küche */
   }
   drawSpares() {
@@ -276,7 +287,11 @@ export class ShelfSoaps {
     this.ray.setFromCamera(ndc, camera);
     this.body.computeBoundingSphere();   // Instanzen bewegen sich (Flug) -> Hülle nur beim Tippen auffrischen
     const hits = this.ray.intersectObject(this.body, false);
-    for (const h of hits) if (this.soaps[h.instanceId] && isAvailable(this.soaps[h.instanceId])) return h.instanceId;
+    for (const h of hits) {
+      const i = h.instanceId;
+      if (i === this.fly || i === this.back) continue;
+      if (this.soaps[i] && isAvailable(this.soaps[i])) return i;
+    }
     if (exactOnly) return -1;
     // daneben getippt? Großzügig: nächste Seife in Bildschirmnähe (Finger sind dick)
     let best = -1, bd = 0.13 * 0.13;
@@ -307,7 +322,8 @@ export class ShelfSoaps {
   }
   landBack() {
     const i = this.back; this.back = -1;
-    if (i >= 0) this.hide(i);
+    if (i >= 0 && this.soaps[i]) this.showHome(i);
+    else if (i >= 0) this.hide(i);
   }
   /** Position auf der Flugbahn Regal (e=0) -> über der Schale (e=1). */
   flyPose(i, t) {
