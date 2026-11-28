@@ -63,6 +63,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     $('home-rating').setAttribute('aria-label', rt.n ? `Shop-Bewertung ${rt.avg.toFixed(1)} von 5 Sternen aus ${rt.n} Bewertungen` : 'Noch keine Shop-Bewertung');
     $('home-bar').innerHTML = `<span class="hb-coin">${ICON.coin}<b>${getCoins()}</b></span><span class="hb-track"><i style="width:${Math.max(6, Math.round(un / all * 100))}%"></i><em>${un}/${all}</em></span><span class="hb-star">${ICON.star}</span>`;
     packBadge();
+    shelfBadge();
     placeSoaps();
   }
   // 3D-Seifen mittig in den freien Raum zwischen Wortmarke und Menü setzen
@@ -157,7 +158,14 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     clearTimeout(homeT);
     homeT = setTimeout(() => { if (start.classList.contains('home')) scene3d.stop(); }, 700);
   }
-  apo = mountApothecary($('shelf-canvas'), () => rooms && rooms.shelfContents ? rooms.shelfContents() : null);
+  apo = mountApothecary($('shelf-canvas'), () => rooms && rooms.shelfContents ? rooms.shelfContents() : null, {
+    // alle gesuchten Seifen gewählt -> Stücke nehmen und direkt in die Küche (Ausnahme vom Rückweg ins Menü)
+    onPicked: () => {
+      if (!rooms || !rooms.takeSoaps()) return;
+      start.classList.remove('shelf'); apo.stop();
+      rooms.enterKitchen(); hide();
+    },
+  });
   window.__apothecary = apo;
   for (const b of start.querySelectorAll('.tile')) {
     const img = b.querySelector('img');
@@ -165,7 +173,12 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     b.addEventListener('click', () => {
       b.classList.remove('wob'); void b.offsetWidth; b.classList.add('wob');   // kleiner Wackler (noch ohne eigene Seite)
       const t = b.dataset.tile;
-      if (t === 'kitchen') setTimeout(() => { if (start.classList.contains('open')) { rooms && rooms.enterKitchen(); hide(); } }, 320);
+      if (t === 'kitchen') setTimeout(() => {
+        if (!start.classList.contains('open')) return;
+        if (rooms && rooms.needsOrder()) { toast('Erst unter „Bestellungen“ eine Bestellung wählen'); return; }
+        if (rooms && rooms.needsSoaps()) { toast('Erst im Seifenregal die Seifen wählen'); return; }
+        rooms && rooms.enterKitchen(); hide();
+      }, 320);
       if (t === 'orders' && board) setTimeout(openOrders, 220);
       if (t === 'shelf') setTimeout(openShelf, 220);
       if (t === 'pack' && rooms) setTimeout(() => {
@@ -183,6 +196,16 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     if (!el) { el = document.createElement('div'); el.className = 'home-toast'; el.setAttribute('role', 'status'); start.appendChild(el); }
     el.textContent = msg; el.classList.add('on');
     clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2400);
+  }
+  // Seifenregal-Kachel: Abzeichen, solange die gewählte Bestellung ihre Seifen noch braucht
+  function shelfBadge() {
+    const b = start.querySelector('.tile.t-shelf');
+    if (!b) return;
+    const info = rooms && rooms.orderInfo ? rooms.orderInfo() : null;
+    const on = !!(rooms && rooms.needsSoaps && rooms.needsSoaps() && info);
+    b.classList.toggle('pick', on);
+    if (on) b.dataset.pick = `${info.customer}: Seifen wählen`; else delete b.dataset.pick;
+    b.setAttribute('aria-label', on ? `Seifenregal – Seifen für ${info.customer}s Bestellung wählen` : 'Seifenregal');
   }
   // Verpacken-Kachel: Abzeichen, wenn eine fertige Seife wartet
   function packBadge() {
@@ -232,16 +255,20 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     const st = board();
     const list = st.orders.map((o, i) => (o ? orderCard(o, i, st) : '')).join('');
     $('ord-list').innerHTML = list || '<div class="ord-empty">Gerade keine Bestellungen – gleich kommen neue!</div>';
-    $('ord-msg').textContent = st.active ? 'Eine Bestellung läuft gerade – tippe sie an, um weiterzumachen.' : st.canAccept ? 'Tippe eine Bestellung an, um sie anzunehmen.' : '';
+    $('ord-msg').textContent = st.active && !st.canAccept ? 'Eine Bestellung läuft gerade – tippe sie an, um zurück ins Menü zu gehen.' : st.active ? 'Tippe eine andere an, um zu wechseln – oder zurück ins Menü.' : st.canAccept ? 'Tippe eine Bestellung an, um sie anzunehmen.' : '';
     for (const c of $('ord-list').querySelectorAll('.ord-card')) {
       c.onclick = () => {
         if (ordScrolled()) return;   // SS-16: war ein Scroll-Wisch, kein Tipp -> nichts annehmen
         const i = +c.dataset.i, s2 = board();
         c.classList.remove('wob'); void c.offsetWidth; c.classList.add('wob');
-        // t95u: kein Sprung in die Küche – annehmen und in der Bestellungen-Ansicht bleiben (Zurück -> Hauptmenü)
-        if (s2.active && s2.orders[i] === s2.active) { $('ord-msg').textContent = 'Läuft gerade – weiter geht’s in der Küche (Zurück → Küche).'; return; }
+        // Ablauf: Bestellung wählen -> zurück ins Menü -> Seifenregal (Seifen wählen) -> direkt Küche
+        if (s2.active && s2.orders[i] === s2.active) { setTimeout(closeOrders, 260); return; }
         if (!s2.canAccept) { $('ord-msg').textContent = 'Erst die laufende Bestellung abschließen.'; return; }
-        setTimeout(() => { s2.accept(i); renderOrders(); $('ord-msg').textContent = 'Angenommen! Zurück ins Menü und ab in die Küche.'; }, 260);
+        setTimeout(() => {
+          s2.accept(i); closeOrders();
+          const info = rooms && rooms.orderInfo ? rooms.orderInfo() : null;
+          toast(info ? `${info.customer}s Bestellung angenommen – im Seifenregal die Seifen wählen` : 'Angenommen!');
+        }, 260);
       };
       c.addEventListener('animationend', () => c.classList.remove('wob'));
     }

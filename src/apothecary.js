@@ -1,6 +1,7 @@
 // Gemaltes Seifenregal (SS-20): 2D-Panorama, Schrank fest in der Welt,
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
 import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
+import { sndDrawer, sndWood, haptic } from './audio.js';
 import cabinetUrl from './assets/shelf/cabinet-12col.webp';
 import cabinetMeta from './assets/shelf/cabinet-12col.json';
 
@@ -34,7 +35,7 @@ async function loadAssets() {
 
 function pack(getItems) {
   const raw = getItems();
-  if (raw && Array.isArray(raw.items)) return { items: raw.items, caption: raw.caption || '' };
+  if (raw && Array.isArray(raw.items)) return { items: raw.items, caption: raw.caption || '', pick: raw.pick || null };
   if (Array.isArray(raw) && raw.length) return { items: raw, caption: '' };
   return {
     items: SHELF_SOAP_LIST.map((soap) => ({ soap, pieces: 2 })),
@@ -76,7 +77,7 @@ function drawStar(ctx, x, y, r, a, rot) {
   ctx.restore();
 }
 
-export function mountApothecary(canvas, getItems) {
+export function mountApothecary(canvas, getItems, hooks = {}) {
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
   const labelsEl = document.getElementById('shelf-labels');
   const msg = document.getElementById('shelf-msg');
@@ -87,6 +88,9 @@ export function mountApothecary(canvas, getItems) {
   let placed = []; // { soap, pieces, cell, stars: [{lx,ly,r,ph}] }
   let pills = [];
   let seen = new Map(), pops = [], isVorrat = false;
+  // Auswahl-Modus (SS-21 Ablauf): mit aktiver Bestellung tippt man die gesuchten Seifen an
+  let pick = null, chosen = new Set(), completing = 0, wrong = new Map(), flashT = 0, downX = 0, downY = 0, downT = 0, moved = 0;
+  const hintSpan = () => document.querySelector('#shelf-hint span');
 
   function layout() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -112,7 +116,10 @@ export function mountApothecary(canvas, getItems) {
   }
 
   function fillSoaps() {
-    const { items, caption } = pack(getItems);
+    const { items, caption, pick: pk } = pack(getItems);
+    pick = pk && pk.need && pk.need.length ? { need: new Set(pk.need), bars: pk.bars || {}, label: pk.label || '' } : null;
+    chosen = new Set(); wrong.clear(); clearTimeout(completing); completing = 0;
+    updatePickHint();
     isVorrat = /Vorrat/i.test(caption || '');
     if (msg) {
       msg.textContent = caption || '';
@@ -179,7 +186,7 @@ export function mountApothecary(canvas, getItems) {
       el.className = 'shelf-pill';
       el.textContent = p.soap.name;
       labelsEl.appendChild(el);
-      pills.push({ el, cell: p.cell });
+      pills.push({ el, cell: p.cell, id: p.soap.id });
     }
     syncLabels();
   }
@@ -192,11 +199,79 @@ export function mountApothecary(canvas, getItems) {
       const pad = 20;
       el.style.visibility = (x < -pad || x > viewW + pad) ? 'hidden' : 'visible';
     }
+    if (pick) for (const pl of pills) { pl.el.classList.toggle('need', pick.need.has(pl.id)); pl.el.classList.toggle('sel', chosen.has(pl.id)); }
+    else for (const pl of pills) pl.el.classList.remove('need', 'sel');
     const now = performance.now();
     pops = pops.filter((q) => { if (now > q.until) { q.el.remove(); return false; } return true; });
     for (const q of pops) {
       const x = q.cell.cx * scale - camX, y = bandY + q.cell.openTop * scale + 18;
       q.el.style.transform = `translate(${x}px, ${y}px)`;
+    }
+  }
+
+  function updatePickHint(msgText) {
+    const sp = hintSpan();
+    if (!sp) return;
+    if (!sp.dataset.base) sp.dataset.base = sp.textContent;
+    if (msgText) { sp.textContent = msgText; return; }
+    sp.textContent = pick ? `Tippe die gesuchten Seifen · ${chosen.size}/${pick.need.size}` : sp.dataset.base;
+  }
+
+  function cellAt(px, py) {
+    for (const p of placed) {
+      const c = p.cell;
+      const x0 = c.x0 * scale - camX, x1 = c.x1 * scale - camX;
+      const y0 = bandY + c.y0 * scale, y1 = bandY + c.y1 * scale;
+      if (px >= x0 && px <= x1 && py >= y0 && py <= y1) return p;
+    }
+    return null;
+  }
+
+  function onTap(px, py) {
+    if (!pick || completing) return;
+    const p = cellAt(px, py);
+    if (!p) return;
+    const id = p.soap.id;
+    if (pick.need.has(id)) {
+      if (chosen.has(id)) { chosen.delete(id); sndWood(0, 0.5); haptic(6); updatePickHint(); return; }
+      chosen.add(id);
+      sndDrawer(); haptic(12);
+      popNumber(p.cell, pick.bars[id] || 1, 0);
+      updatePickHint();
+      if (chosen.size === pick.need.size) {
+        completing = setTimeout(() => { completing = 0; if (running && pick && hooks.onPicked) hooks.onPicked([...chosen]); }, 900);
+      }
+    } else {
+      // sanft ablehnen: Seife wackelt kurz, Hinweis erscheint, nichts wird genommen
+      wrong.set(id, performance.now());
+      sndWood(0, 0.4); haptic(5);
+      updatePickHint('Die brauchst du nicht');
+      clearTimeout(flashT); flashT = setTimeout(() => updatePickHint(), 1500);
+    }
+  }
+
+  function drawPickMark(c, cx, cy, w, h, id, t) {
+    const on = chosen.has(id), need = pick.need.has(id);
+    if (!need) return;
+    const r = Math.max(w, h) * (on ? 0.62 : 0.56);
+    const pulse = on ? 0.55 : 0.28 + 0.12 * Math.sin(t * 3 + id);
+    const g = c.createRadialGradient(cx, cy, r * 0.25, cx, cy, r);
+    const col = on ? '120,225,150' : '255,226,120';
+    g.addColorStop(0, `rgba(${col},${pulse})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = g;
+    c.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  function drawPickBadge(c, bx, by) {
+    {
+      const br = 15;
+      c.save();
+      c.fillStyle = '#4fcf7a'; c.strokeStyle = '#3c2246'; c.lineWidth = 3;
+      c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = 3.4; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(bx - 6, by + 0.5); c.lineTo(bx - 1.5, by + 5); c.lineTo(bx + 6.5, by - 4.5); c.stroke();
+      c.restore();
     }
   }
 
@@ -218,9 +293,16 @@ export function mountApothecary(canvas, getItems) {
       const soapW = cellW * 0.84;
       if (img && img.width) {
         const soapH = (img.height / img.width) * soapW;
-        const sx = cell.cx * scale - camX - soapW / 2;
-        const sy = bandY + cell.floorY * scale - soapH - 10;
+        let sx = cell.cx * scale - camX - soapW / 2;
+        let sy = bandY + cell.floorY * scale - soapH - 10;
+        if (pick) {
+          const wt = wrong.get(p.soap.id);
+          if (wt != null) { const a = (performance.now() - wt) / 420; if (a < 1) sx += Math.sin(a * 22) * 6 * (1 - a); else wrong.delete(p.soap.id); }
+          if (chosen.has(p.soap.id)) sy -= 5;
+          drawPickMark(ctx, sx + soapW / 2, sy + soapH / 2, soapW, soapH, p.soap.id, t);
+        }
         ctx.drawImage(img, sx, sy, soapW, soapH);
+        if (pick && chosen.has(p.soap.id)) drawPickBadge(ctx, sx + soapW * 0.92, sy + soapH * 0.05);
       }
       // subtle gold sparkles around the soap
       for (const st of p.stars) {
@@ -248,6 +330,7 @@ export function mountApothecary(canvas, getItems) {
   }
 
   function onDown(e) {
+    downX = e.clientX; downY = e.clientY; downT = performance.now(); moved = 0;
     dragging = true;
     vel = 0;
     lastPX = e.clientX;
@@ -258,6 +341,7 @@ export function mountApothecary(canvas, getItems) {
     if (!dragging) return;
     const now = performance.now();
     const dx = e.clientX - lastPX;
+    moved = Math.max(moved, Math.abs(e.clientX - downX), Math.abs(e.clientY - downY));
     camX -= dx;
     const dt = Math.max(8, now - lastPT);
     vel = -dx * (16 / dt);
@@ -269,6 +353,11 @@ export function mountApothecary(canvas, getItems) {
     if (!dragging) return;
     dragging = false;
     try { canvas.releasePointerCapture?.(e.pointerId); } catch (_) { /* ignore */ }
+    if (e.type === 'pointerup' && moved < 10 && performance.now() - downT < 600) {
+      vel = 0;
+      const box = canvas.getBoundingClientRect();
+      onTap(e.clientX - box.left, e.clientY - box.top);
+    }
   }
 
   function onResize() { layout(); draw(performance.now()); }
@@ -301,6 +390,8 @@ export function mountApothecary(canvas, getItems) {
       running = false;
       for (const q of pops) q.el.remove();
       pops = [];
+      clearTimeout(completing); completing = 0; clearTimeout(flashT);
+      pick = null; chosen = new Set(); updatePickHint();
       dragging = false;
       vel = 0;
       cancelAnimationFrame(raf);

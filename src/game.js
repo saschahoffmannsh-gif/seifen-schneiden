@@ -211,8 +211,8 @@ export class Game {
     this.ui.setOrder(null);
     this.ui.setCut(null);
     this.shelf.setSoaps([]);
-    this.ui.hint('Wähle eine Bestellung am Brett');
-    this.ui.actions([]);
+    this.ui.hint('Bestellungen wählst du im Menü');
+    this.ui.actions([{ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() }]);
   }
 
   /** Zettel i groß öffnen; annehmen nur, wenn gerade keine Bestellung läuft. */
@@ -220,11 +220,21 @@ export class Game {
     const o = this.notes.orders[i];
     if (!o) return;
     haptic(6);
-    this.ui.openNote(o, this.state === 'choose' && !this.order, () => this.acceptOrder(i));
+    this.ui.openNote(o, false, null, { lockText: 'Bestellungen nimmst du im Menü an' });
   }
 
+  /** Darf im Menü eine Bestellung gewählt werden? (keine aktiv, oder die aktive ist noch nicht angefasst = Wechsel erlaubt) */
+  get canPickOrder() { return (this.state === 'choose' && !this.order) || (!!this.order && !this.stocked && this.state === 'shelf'); }
+  /** Aktive Bestellung wartet noch auf ihre Seifen aus dem Regal (Menü -> Seifenregal). */
+  get needsSoaps() { return !!this.order && !this.stocked && this.state === 'shelf'; }
+
   acceptOrder(i) {
-    if (this.state !== 'choose') return;
+    if (!this.canPickOrder || !this.notes.orders[i]) return;
+    if (this.order) {   // Wechsel: bisherige Bestellung zurück ans Brett
+      this.resetOrderProgress();
+      if (this.activeNote >= 0) this.notes.setActive(this.activeNote, false);
+      this.activeNote = -1; this.order = null;
+    }
     this.order = this.notes.orders[i];
     this.activeNote = i;
     this.notes.setActive(i, true);
@@ -277,42 +287,19 @@ export class Game {
    */
   openCabinet() {
     if (this.stocked && this.order) { this.cabinetLocked(); return; }
-    const back = this.state;
-    this.state = 'cabinet';
-    sndCreak(); haptic(8);   // Schranktür knarrt, dann gehen die Türen auf
-    const o = this.order;
-    const findText = () => {
-      if (!o) return 'Nimm zuerst eine Bestellung an';
-      const n = o.items.length, sorts = orderSorts(o).map((s) => s.name).join(', ');
-      return n > 1 ? `${n} Seifen · ${sorts}` : `Gesucht: ${sorts}`;
-    };
-    this.ui.hint('');
-    const taken = (d) => d.kind === 'soap' && (this.take.get(d.soap.id) || 0) > 0;
-    this.ui.openCabinet(this.cabLayout, findText(), (d) => !!o && taken(d), (d) => {
-      if (d.kind === 'locked') return 'Noch gesperrt';
-      if (!o) return 'Nimm zuerst eine Bestellung an';
-      if (!orderSorts(o).includes(d.soap)) return 'Nicht in der Bestellung';
-      const t = this.take.get(d.soap.id) || 0;
-      if (t >= TAKE_MAX) return `Mehr als ${TAKE_MAX} Stück gehen nicht`;
-      this.take.set(d.soap.id, t + 1);
-      if (!t) sndDrawer(); else sndStack(t + 1);
-      haptic(t ? 8 : 12);
-      return { find: findText(), count: t + 1 };
-    }, () => { if (back === 'choose') this.toChoose(); else this.toShelf(); }, null, {
-      count: (d) => (taken(d) ? this.take.get(d.soap.id) : 0),
-      need: () => Infinity,          // keine verräterische Farbe: ob es reicht, sieht man erst beim Schneiden
-      canEdit: () => !!o && !this.stocked,
-      dec: (d) => {
-        if (!o || this.stocked || !taken(d)) return null;
-        const t = this.take.get(d.soap.id) - 1;
-        if (t > 0) this.take.set(d.soap.id, t); else this.take.delete(d.soap.id);
-        sndStack(t, false); haptic(6);
-        return { find: findText(), count: t };
-      },
-      done: () => (o && !this.stocked ? { ready: this.takeTotal() > 0, label: this.takeLabel() } : null),
-      onDone: () => this.stockShelf(),
-      focus: (d) => !!o && orderSorts(o).includes(d.soap),
-    });
+    // Der Weg läuft über das Menü: Bestellungen -> Seifenregal -> (direkt) Küche. Der 3D-Schrank hier öffnet nichts mehr.
+    sndWood(0, 0.45); haptic(6);
+    this.ui.popup(this.order ? 'Seifen wählst du im Regal' : 'Erst eine Bestellung wählen');
+    this.ui.hint(this.order ? 'Im Menü: Seifenregal öffnen und die Seifen antippen' : 'Im Menü: Bestellungen öffnen und eine auswählen');
+  }
+
+  /** Aus dem Seifenregal (Menü): Auswahl komplett -> Stücke je Sorte aus dem Bedarf der Bestellung nehmen, Küche ist bereit. */
+  takeSoaps() {
+    if (!this.needsSoaps) return false;
+    this.take.clear();
+    for (const [id, n] of barsNeeded(this.order)) this.take.set(id, Math.max(1, Math.min(TAKE_MAX, n)));
+    this.stockShelf();
+    return true;
   }
 
   /** Schrank antippen, obwohl die Seifen für diesen Auftrag schon geholt sind: sanfter Hinweis. */
@@ -415,6 +402,7 @@ export class Game {
     this.resetOrderProgress();
     this.ui.setOrder(this.order); this.refreshMix();
     this.toShelf();
+    this.onRoomDone && this.onRoomDone();   // Seifen neu im Regal wählen
   }
 
   /** Anderen Auftrag wählen: dieser Zettel bleibt am Brett (nicht mehr „in Arbeit“). */
@@ -424,6 +412,7 @@ export class Game {
     if (this.activeNote >= 0) this.notes.setActive(this.activeNote, false);
     this.activeNote = -1;
     this.toChoose();
+    this.onRoomDone && this.onRoomDone();
   }
 
   // ---------- Zustandswechsel ----------
@@ -434,12 +423,13 @@ export class Game {
     this.refreshMix();
     const missing = this.missingSoaps();
     const multi = this.order.items.length > 1 ? `Seife ${this.order.cur + 1} von ${this.order.items.length} · ` : '';
-    if (!this.stocked) this.ui.hint(this.order.items.length > 1 ? `${this.order.items.length} Seifen – hol alle Stücke aus dem Schrank` : 'Hol die Seifen aus dem Schrank');
+    if (!this.stocked) this.ui.hint('Die Seifen wählst du im Seifenregal – im Menü');
     else if (missing.length) {
       const m = this.order.mix.find((x) => x.soap === missing[0]);
       this.ui.hint(`${multi}${m.soap.name}: ${m.pct / PCT_PER_SLICE} Scheiben für ${m.pct} % – tippe auf die Schale`);
     } else this.ui.hint(multi + (this.order.additive && !this.additives.includes(this.order.additive) ? `Fast fertig – noch ${this.order.additive.name} hinzufügen` : 'Die Mischung stimmt – jetzt schmelzen'));
     const acts = [];
+    if (!this.stocked) acts.push({ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() });
     if (this.stocked && missing.length) {
       const slot = this.nextShelfSlot();
       if (slot >= 0) acts.push({ label: `✂ ${missing[0].name} schneiden`, alt: true, onClick: () => this.pickSoap(slot) });

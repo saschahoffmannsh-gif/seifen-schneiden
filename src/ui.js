@@ -224,7 +224,7 @@ export function createUI() {
         + (items.length > 1 ? `<div class="note-tip">1 Stück aus dem Schrank = 100 % einer Seife</div>` : '');
       $('note-reward').innerHTML = `<span class="reward-chip">Belohnung bis ${ICON.coin}<b>${Math.round((order.total || order.reward) * 1.25)}</b></span>`;
       btn.disabled = !canAccept;
-      btn.textContent = canAccept ? 'Bestellung annehmen' : 'Erst die aktuelle Bestellung abschließen';
+      btn.textContent = canAccept ? 'Bestellung annehmen' : (o2.lockText || 'Erst die aktuelle Bestellung abschließen');
       const close = () => { root.classList.remove('open'); root.onclick = null; $('note-close').onclick = null; btn.onclick = null; };
       $('note-close').onclick = close;
       root.onclick = (e) => { if (e.target === root) close(); };

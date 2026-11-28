@@ -1,4 +1,4 @@
-import { barsNeeded, makeOrder } from './orders.js';
+import { barsNeeded, makeOrder, orderSorts } from './orders.js';
 import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
 import './sound.js';   // zuerst: Ton an/aus (vor dem ersten AudioContext)
 import { ADDITIVES } from './additives.js';
@@ -68,10 +68,23 @@ window.__makeOrder = makeOrder;   // Tests: Auftrag mit fester Seifenzahl (SS-17
 window.__menu = createMenu({
   getCoins: () => game.coins,
   // Bestellungen-Ansicht: echte Aufträge vom Brett; annehmen wie über den Zettel
-  board: () => ({ orders: game.notes.orders, active: game.order, canAccept: game.state === 'choose' && !game.order, accept: (i) => game.acceptOrder(i) }),
+  board: () => ({ orders: game.notes.orders, active: game.order, canAccept: game.canPickOrder, accept: (i) => game.acceptOrder(i) }),
   // t95u Räume: Hauptmenü-Kacheln navigieren selbst; nach einem Raum-Schritt kommt das Spiel hierher zurück
   rooms: { packReady: () => game.packReady, packCount: () => game.packCount, enterPack: () => game.enterStation(), enterKitchen: () => game.enterKitchen(),
+    // Ablauf: Bestellungen -> Menü -> Seifenregal (Seifen antippen) -> direkt Küche
+    needsSoaps: () => game.needsSoaps,
+    needsOrder: () => game.state === 'choose' && !game.order,
+    orderInfo: () => (game.order ? { customer: game.order.customer, stocked: game.stocked } : null),
+    takeSoaps: () => game.takeSoaps(),
     shelfContents: () => {
+      if (game.needsSoaps) {
+        const o = game.order, bars = barsNeeded(o);
+        return {
+          items: SHELF_SOAP_LIST.map((soap) => ({ soap, pieces: 1 })),
+          caption: `Seifen für ${o.customer} wählen`,
+          pick: { need: orderSorts(o).map((s) => s.id), bars: Object.fromEntries([...bars].map(([id, n]) => [id, n])) },
+        };
+      }
       const taken = SOAP_LIST.map((soap) => { const s = game.supply.get(soap.id); return s && s.pieces > 0 ? { soap, pieces: s.pieces } : null; }).filter(Boolean);
       if (taken.length) return { items: taken, caption: 'Dein Vorrat für den Auftrag' };
       return { items: SHELF_SOAP_LIST.map((soap) => ({ soap, pieces: 2 })), caption: 'Die Sorten der Manufaktur' };
