@@ -17,7 +17,7 @@ import { makeMarbleTexture } from './marble.js';
 import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndFabric, sndCoins, sndCreak, sndSlide, haptic } from './audio.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
 import { PKG, TABLE_SPOT, PKG_SHELF_SCALE, SHADOW_SOAP, SHADOW_LID, MULTI, multiPose } from './packages.js';
-import { TABLE_Y, CABINET, SHELF_FRONT_Z } from './setting/wall.js';
+import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y } from './setting/wall.js';
 import { OrderNotes, NOTE_COUNT } from './orderNotes.js';
 import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded } from './orders.js';
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
@@ -29,12 +29,9 @@ import { Deco } from './deco.js';
 import { Showcase } from './showcase.js';
 import { CutRig } from './cutRig.js';
 import { DECO_ITEMS, DECO_GROUPS, phaseOf, groupOf } from './decoItems.js';
-import { DECO_SPOTS, DECO_Y, SHELF_Z } from './setting/wall.js';
 import { KNIFE_X, SKEW_RISE, poseKnife, syncSlope } from './cutGeom.js';
 // Schneide-Kamera im Spiel (SS-14). Der Startbildschirm behält ZOOM_FIT_*/CLOSE_DIR aus cutGeom.js.
-const STATION_SOAP = new THREE.Vector3(0.72, 0, -0.62);   // Seife wartet rechts neben der Schachtel (y = Tisch)
-const STATION_MULTI = { ly: 0.1, lz: 0.24 };   // SS-17: Zusatz-Blickpunkt für Sammel-Schachteln
-const STATION_CAM = { dir: [0, 0.9, 1], fitW: 2.65, fitH: 3.0, ly: 0.75, lz: -0.2 };   // Schachtel über der Karte, Theke ganz im Bild
+const STATION_CAM = { dir: [0, 0.62, 1], fitW: 2.55, fitH: 3.2, ly: 0.88, lz: -0.22 };   // Theke + offene Schachtel, Wandregal mit den Seifen oben im Bild
 const CUT_CAM = { dir: new THREE.Vector3(0.2, 1.15, 1).normalize(), fitW: 3.2, fitH: 3.9, lookDy: 0.3 };
 
 const FILL_CAP = 40, FILL_MAX_KINDS = 4;     // Teile pro Füllungs-Sorte, verschiedene Füllungen
@@ -85,8 +82,14 @@ export class Game {
       this.tapNdc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       if (this.inStation) {
         if (!this.stIdle()) return;
-        if (this.stStep === 'table' && this.hitStationSoap()) { this.openBoxStep(); return; }
-        if (this.stStep === 'box' && (this.hitStationSoap() || this.hitBox())) { this.placeSoap(); return; }
+        if (this.stStep === 'table') {
+          const i = this.hitStationSoap();
+          if (i >= 0) { this.selectStationSoap(i); this.ui.popup('Erst die Schachtel wählen'); return; }
+        }
+        if (this.stStep === 'box') {
+          const i = this.hitStationSoap();
+          if (i >= 0) { this.placeSoap(i); return; }
+        }
         if (this.stStep === 'lid' && this.hitBox()) { this.putLid(); return; }
         if (st === 'packed') this.swipeStart(e);
         return;
@@ -765,15 +768,17 @@ export class Game {
    * t96u: Fertige Seife "einfrieren" (eigenes Mesh + Materialien), hängt am Auftrag (o.finished).
    * So kann die Küche gleich mit der nächsten Seife desselben Auftrags weitermachen.
    */
-  finishSoap() {
+  finishSoap(opts = {}) {
     const o = this.order, q = this.quality || this.rateMix();
     const m0 = this.barTopMat.clone(), m1 = this.barMat.clone();
     const mesh = this.bar.clone(false);
     mesh.material = [m0, m1];
     for (const c of [this.pearlMesh, this.flakeMesh]) if (c && c.count > 0) mesh.add(c.clone());
     const ry = ((this.bar.rotation.y % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    mesh.rotation.set(0, Math.round(ry / Math.PI) * Math.PI, 0);
-    mesh.visible = false;
+    mesh.rotation.copy(this.bar.rotation);
+    mesh.position.copy(this.bar.position);
+    mesh.scale.copy(this.bar.scale);
+    mesh.visible = true;
     this.scene.add(mesh);
     if (this.barMat.map) this.keptMaps.add(this.barMat.map);
     // Bewertung je Seife wie bisher: Genauigkeit -> 0–5 Sterne, fehlender Wunsch-Zusatz / falsche Form je −1
@@ -781,8 +786,10 @@ export class Game {
     const addOk = !o.additive || this.additives.includes(o.additive), shapeOk = !o.shape || !this.shape || this.shape === o.shape;
     if (!addOk) st -= 1;
     if (!shapeOk) st -= 1;
-    (o.finished || (o.finished = [])).push({ mesh, price: this.price || 0, stars: st, acc: q.accuracy, additive: o.additive, addOk, shape: o.shape, shapeOk, map: this.barMat.map });
+    (o.finished || (o.finished = [])).push({ mesh, price: this.price || 0, stars: st, acc: q.accuracy, additive: o.additive, addOk, shape: o.shape, shapeOk, map: this.barMat.map, inBox: false });
     this.showcase.stop();
+    if (!opts.silent) this.layoutFinished(true);
+    else this.layoutFinished(false);
     this.ui.showQuality(null);
     this.ui.setMixSummary();
     this.bar.visible = false;
@@ -801,8 +808,9 @@ export class Game {
       this.barMat.map = makeMarbleTexture([{ rgb: sorts[k % sorts.length].base, w: 2 }, { rgb: sorts[(k + 3) % sorts.length].base, w: 1 }], 128, { tint: [], specks: [] });
       this.barTopMat.map = this.barMat.map; this.barMat.needsUpdate = this.barTopMat.needsUpdate = true;
       this.quality = { accuracy: 80 + k * 4 }; this.price = 20 + k;
-      this.finishSoap();
+      this.finishSoap({ silent: true });
     }
+    this.layoutFinished(false);
     this.toWaiting();
     return true;
   }
@@ -849,7 +857,7 @@ export class Game {
   toWaiting() {
     this.state = 'waiting';
     const n = this.packCount;
-    this.ui.hint(n > 1 ? `Deine ${n} Seifen warten an der Geschenktheke – im Menü auf „Verpacken“` : 'Deine Seife wartet an der Geschenktheke – im Menü auf „Verpacken“');
+    this.ui.hint(n > 1 ? `Deine ${n} Seifen warten im Regal – im Menü auf „Verpacken“` : 'Deine Seife wartet im Regal – im Menü auf „Verpacken“');
     this.ui.actions([{ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() }]);
   }
 
@@ -868,7 +876,8 @@ export class Game {
     this.deco.reset(); this.ui.setDeco(0);
     this.packages.reset(); this.pkgSlot = -1;
     this.packages.setBlob(SHADOW_SOAP, 0, 0, 0, 0, 0);
-    for (const f of this.stSoaps) f.mesh.visible = false;
+    for (const f of this.stSoaps) { f.inBox = false; this.glowSoap(f, false); }
+    this.layoutFinished(false);
     this.bowl.visible = true; this.bowlShadow.visible = true;
     this.bowl.scale.set(1, 1, 1); this.bowl.position.y = 0; this.bowlShadow.scale.set(1, 1, 1);
     document.body.classList.remove('table-mode');
@@ -877,30 +886,74 @@ export class Game {
     this.toWaiting();
   }
 
-  /** SS-18: Lage von Seife j flach auf der Theke, bevor eine Schachtel gewählt ist (out.w = Skalierung). */
-  soapTable(j, out) {
-    const n = this.stN || 1, P = TABLE_SPOT.pkg;
-    if (n <= 1) { out.set((P.x + STATION_SOAP.x) / 2, TABLE_Y + BAR_HALF_H, STATION_SOAP.z); out.w = BAR_TABLE_SCALE; return out; }
-    const sc = BAR_TABLE_SCALE * 0.8, hy = TABLE_Y + BAR_HALF_H * 0.8;
-    if (n === 4) out.set(P.x + (j % 2 ? 0.42 : -0.42), hy, P.z + (j < 2 ? -0.3 : 0.3));
-    else out.set(P.x + (j - (n - 1) / 2) * (n === 3 ? 0.76 : 0.84), hy, P.z);
+  /** Fertige Seifen stehen aufrecht auf dem mittleren Wandbrett (Küche und Geschenktheke gleich). */
+  soapShelf(j, n, out, q) {
+    const N = Math.max(1, n | 0);
+    const sc = N >= 4 ? 0.56 : N === 3 ? 0.6 : 0.66;
+    const len = 1.0 * sc, faceH = 0.66 * sc, pitch = len + 0.16;
+    out.set((j - (N - 1) / 2) * pitch, MIDDLE_SHELF.y + faceH / 2 + 0.014, SHELF_Z + 0.05);
     out.w = sc;
+    if (q) q.setFromAxisAngle(_side, -Math.PI / 2);
     return out;
   }
 
-  /** Wartende Lage von Seife j: eine Seife liegt neben der Schachtel; mehrere schweben schon in ihrer Ziel-Lage
-   *  (gestapelt nebeneinander bzw. hochkant) über der offenen Schachtel. out.w = Skalierung, q = Drehung (nur bei mehreren). */
-  soapWait(j, out, q) {
-    const n = this.stN, P = TABLE_SPOT.pkg;
-    if (n <= 1) { out.set(STATION_SOAP.x, TABLE_Y + BAR_HALF_H, STATION_SOAP.z); out.w = BAR_TABLE_SCALE; return out; }
-    this.barInBox(out, j, q);
-    const L = MULTI[n];
-    if (L.mode === 'stack') { out.x = P.x + (j - (n - 1) / 2) * 0.9; out.y = TABLE_Y + L.h + 0.32 + BAR_HALF_H * L.s; }
-    else { out.x = P.x + (out.x - P.x) * 1.4; out.y += L.h + 0.3; }
-    return out;
+  /** Alle noch nicht verpackten fertigen Seifen (neu) auf das Wandbrett stellen. */
+  layoutFinished(animate = false) {
+    const o = this.order, list = (o && o.finished) || [];
+    const n = Math.max(list.length, (o && o.items && o.items.length) || 0, 1);
+    if (this.shelf && this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
+    list.forEach((f, j) => {
+      if (!f || !f.mesh || f.inBox) return;
+      const h = this.soapShelf(j, n, f.home = f.home || new THREE.Vector3(), _qq);
+      f.toQ = _qq.clone(); f.toS = h.w;
+      f.mesh.visible = true;
+      if (!animate) {
+        f.mesh.position.copy(f.home);
+        f.mesh.quaternion.copy(f.toQ);
+        f.mesh.scale.setScalar(f.toS);
+      }
+    });
+    if (!animate) return;
+    const last = list[list.length - 1];
+    if (!last || !last.mesh || last.inBox) return;
+    const fromP = last.mesh.position.clone(), fromQ = last.mesh.quaternion.clone(), fromS = last.mesh.scale.x;
+    this.play(0.7, (e, t) => {
+      last.mesh.position.lerpVectors(fromP, last.home, e);
+      last.mesh.position.y += Math.sin(t * Math.PI) * 0.4;
+      last.mesh.quaternion.slerpQuaternions(fromQ, last.toQ, e);
+      last.mesh.scale.setScalar(fromS + (last.toS - fromS) * e);
+    }, () => {
+      last.mesh.position.copy(last.home);
+      last.mesh.quaternion.copy(last.toQ);
+      last.mesh.scale.setScalar(last.toS);
+    }, easeOut);
   }
 
-  /** Kachel "Verpacken": Geschenktheke aufbauen; leere offene Schachtel, die Seife(n) daneben bzw. darüber. */
+  glowSoap(f, on) {
+    if (!f || !f.mesh) return;
+    f.sel = !!on;
+    const mats = [];
+    f.mesh.traverse((obj) => { if (obj.material) mats.push(...[].concat(obj.material)); });
+    for (const m of mats) {
+      if (!m || !m.emissive) continue;
+      m.emissive.setHex(on ? 0xffe28a : 0x000000);
+      m.emissiveIntensity = on ? 0.45 : 0;
+    }
+    if (!f.inBox && f.home) {
+      f.mesh.position.copy(f.home);
+      if (on) f.mesh.position.y += 0.08;
+      f.mesh.scale.setScalar((f.toS || f.home.w || 0.66) * (on ? 1.07 : 1));
+    }
+  }
+
+  selectStationSoap(i) {
+    if (i == null || i < 0) return;
+    this.stPick = i;
+    (this.stSoaps || []).forEach((f, j) => this.glowSoap(f, j === i && !f.inBox));
+    haptic(8);
+  }
+
+  /** Kachel "Verpacken": Geschenktheke aufbauen; die fertigen Seifen bleiben aufrecht im Wandregal. */
   enterStation() {
     if (this.inStation) return true;
     if (this.state !== 'waiting' || !this.order || !this.order.finished || !this.order.finished.length) return false;
@@ -909,33 +962,26 @@ export class Game {
     this.ui.actions([]);
     this.ui.hint('');
     this.stSoaps = this.order.finished; this.stN = this.stSoaps.length;
-    TABLE_SPOT.pkg.x = this.stN > 1 ? 0 : -0.42;     // Sammel-Schachtel mittig, einzelne links neben der Seife
-    this.camVersion = -1;                             // Stations-Kamera für die Schachtelgröße neu einpassen
-    this.inStation = true; this.stStep = 'table'; this.stTile = null;   // SS-18: erst liegen die Seifen auf der Theke
+    TABLE_SPOT.pkg.x = 0;
+    this.camVersion = -1;
+    this.inStation = true; this.stStep = 'table'; this.stTile = null; this.stPick = -1;
     this.shelf.setStation(true);
-    let t = this.pkgType && this.pkgType.unlocked ? this.pkgType : PACKAGE_TYPES[0];
-    if (!this.packages.fitsCount(this.packages.slotOf(t.id), this.stN)) t = PACKAGE_TYPES[0];
-    this.pkgType = t;
+    if (this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
+    let typ = this.pkgType && this.pkgType.unlocked ? this.pkgType : PACKAGE_TYPES[0];
+    if (!this.packages.fitsCount(this.packages.slotOf(typ.id), this.stN)) typ = PACKAGE_TYPES[0];
+    this.pkgType = typ;
     this.lidK = 0;
     this.pkgSlot = -1;
     this.bowl.visible = false; this.bowlShadow.visible = false;
-    this.stSoaps.forEach((f, j) => {
-      f.mesh.visible = true;
-      if (f.ry == null) f.ry = f.mesh.rotation.y;
-      f.mesh.rotation.set(0, f.ry, 0);
-      const h = this.soapTable(j, f.home = new THREE.Vector3());
-      f.mesh.scale.setScalar(h.w);
-    });
-    this.play(0.5, (e) => { this.stSoaps.forEach((f) => f.mesh.position.set(f.home.x, f.home.y + (1 - e) * 0.9, f.home.z)); }, () => {
-      if (this.stN === 1) this.packages.setBlob(SHADOW_SOAP, this.stSoaps[0].home.x, TABLE_Y + 0.003, STATION_SOAP.z, 1.35, 0.95);
-      sndThump(0.6); haptic(10);
-      this.state = 'station';
-      this.stationUI(true);
-    }, easeOut);
+    this.stSoaps.forEach((f) => { f.inBox = false; if (f.ry == null) f.ry = 0; });
+    this.layoutFinished(false);
+    sndThump(0.45); haptic(8);
+    this.state = 'station';
+    this.stationUI(true);
     return true;
   }
 
-  /** SS-18: Tipp auf „Schachtel“: Auswahl klappt auf, die Schachtel kommt auf die Theke, die Seifen machen ihr Platz. */
+  /** SS-18: Tipp auf „Schachtel“: Auswahl klappt auf, die Schachtel kommt auf die Theke; die Seifen bleiben im Regal. */
   openBoxStep() {
     if (!this.stIdle() || this.stStep !== 'table') return;
     this.state = 'packing';
@@ -943,25 +989,17 @@ export class Game {
     this.packages.setBlob(SHADOW_SOAP, 0, 0, 0, 0, 0);
     const i = this.packages.slotOf(this.pkgType.id);
     this.stationBox(i);
-    const fs = this.stSoaps, from = fs.map((f) => ({ p: f.mesh.position.clone(), q: f.mesh.quaternion.clone(), s: f.mesh.scale.x }));
-    fs.forEach((f, j) => { const h = this.soapWait(j, f.home, _qq); f.toQ = this.stN > 1 ? _qq.clone() : f.mesh.quaternion.clone(); f.toS = h.w; });
     const P = TABLE_SPOT.pkg;
     sndCardboard(); haptic(8);
     this.stationUI(true);
-    this.play(0.5, (e, t) => {
+    this.play(0.5, (e) => {
       _a.copy(P); _a.y += (1 - e) * 0.6;
       this.packages.setBody(i, _a, 0, 1);
-      fs.forEach((f, j) => {
-        const a = from[j];
-        f.mesh.position.lerpVectors(a.p, f.home, e); f.mesh.position.y += Math.sin(t * Math.PI) * 0.15;
-        f.mesh.quaternion.slerpQuaternions(a.q, f.toQ, e);
-        f.mesh.scale.setScalar(a.s + (f.toS - a.s) * e);
-      });
     }, () => {
       this.packages.setBody(i, P, 0, 1);
-      if (this.stN === 1) this.packages.setBlob(SHADOW_SOAP, STATION_SOAP.x, TABLE_Y + 0.003, STATION_SOAP.z, 1.35, 0.95);
       this.state = 'station';
       this.stationUI();
+      if (this.stPick >= 0 && this.stSoaps[this.stPick] && !this.stSoaps[this.stPick].inBox) this.placeSoap(this.stPick);
     }, easeOut);
   }
 
@@ -1040,8 +1078,8 @@ export class Game {
     if (!this.stTile) options = [];   // SS-18: Auswahl erst nach Tipp auf „Schachtel“
     else if (this.stTile === 'box') {
       const th = this.packages.makeThumbs(this.renderer, n);
-      options = this.packages.types.map((t, i) => ({ kind: 'pkg', type: t, id: t.id, name: n > 1 ? `${t.name} ×${n}` : t.name, thumb: th[i], locked: !t.unlocked, cost: t.cost, bonus: t.bonus * n,
-        sub: t.bonus ? `+${t.bonus * n} 🪙` : 'Standard', sel: this.pkgType === t, fits: this.packages.fitsCount(i, n) })).filter((x) => x.fits);
+      options = this.packages.types.map((t, i) => ({ kind: 'pkg', type: t, id: t.id, name: t.name, thumb: th[i], locked: !t.unlocked, cost: t.cost, bonus: t.bonus * n,
+        sub: t.bonus ? `+${t.bonus * n} 🪙` : (n > 1 ? `Standard · ${n}` : 'Standard'), sel: this.pkgType === t, fits: this.packages.fitsCount(i, n) })).filter((x) => x.fits);
     } else {
       const group = this.stTile === 'bow' ? 'baender' : 'siegel', th = this.deco.makeThumbs(this.renderer, DECO_ITEMS);
       options = DECO_ITEMS.filter((it) => it.group === group).map((it) => ({ kind: 'deco', item: it, id: it.id, name: it.name, thumb: th[it.id], locked: !it.unlocked, cost: it.cost, bonus: it.bonus,
@@ -1049,7 +1087,7 @@ export class Game {
     }
     const STEPS = {
       table: { n: 1, text: 'Tippe auf „Schachtel“', icon: 'box' },
-      box: { n: 2, text: n > 1 ? `Schachtel wählen, Seifen tippen` : 'Schachtel wählen, Seife tippen', icon: 'box' },
+      box: { n: 2, text: n > 1 ? 'Seifen im Regal tippen' : 'Seife im Regal tippen', icon: 'box' },
       lid: { n: 3, text: 'Deckel drauf!', icon: 'lid', onClick: () => this.putLid() },
       packed: { n: 4, text: 'Päckchen wegwischen', icon: 'hand' },
     };
@@ -1102,30 +1140,31 @@ export class Game {
     this.placeDeco(it, () => { this.ui.popup(`+${it.bonus} 🪙 ${it.name}`); this.stationUI(); });
   }
 
-  /** Schritt 2: ein Tipp auf eine Seife (oder die Schachtel) -> alle Seifen fliegen nacheinander in ihre Fächer und legen sich flach hin. */
-  placeSoap() {
+  /** Schritt 2: eine Seife im Regal antippen -> sie fliegt in ihr Fach in der Schachtel. */
+  placeSoap(j) {
     if (!this.stIdle() || this.stStep !== 'box') return;
-    this.state = 'packing';
+    if (j == null || j < 0) return;
+    const f = this.stSoaps[j];
+    if (!f || f.inBox) return;
+    this.selectStationSoap(j);
+    this.state = 'packing'; this.stBusy = true;
     this.packages.setBlob(SHADOW_SOAP, 0, 0, 0, 0, 0);
     haptic(8);
-    const fs = this.stSoaps, n = fs.length, lag = 0.14, part = 0.6;
-    const from = fs.map((f) => ({ p: f.mesh.position.clone(), s: f.mesh.scale.x, ry: f.mesh.rotation.y, q: f.mesh.quaternion.clone() }));
-    const dur = part + lag * (n - 1);
-    let landed = 0;
-    this.play(dur, (_e, t) => {
-      const T = t * dur;
-      fs.forEach((f, j) => {
-        const u = Math.min(1, Math.max(0, (T - j * lag) / part)), e = easeInOut(u), a = from[j];
-        this.barInBox(_b, j, _qq);
-        const arc = n > 1 ? Math.sin(u * Math.PI) * 0.12 : Math.sin(u * Math.PI) * 0.5;
-        f.mesh.position.set(a.p.x + (_b.x - a.p.x) * e, a.p.y + (_b.y - a.p.y) * e + arc, a.p.z + (_b.z - a.p.z) * e);
-        if (n > 1) f.mesh.quaternion.slerpQuaternions(a.q, _qq, e);
-        else f.mesh.rotation.set(Math.sin(u * Math.PI) * 0.25, a.ry, 0);
-        const sc = a.s + (_b.w - a.s) * e; f.mesh.scale.set(sc, sc, sc);
-        if (u >= 1 && landed <= j) { landed = j + 1; sndThump(0.45); }
-      });
+    const from = { p: f.mesh.position.clone(), s: f.mesh.scale.x, q: f.mesh.quaternion.clone() };
+    const toP = new THREE.Vector3(), toQ = new THREE.Quaternion();
+    this.barInBox(toP, j, toQ); const toS = toP.w;
+    this.play(0.6, (_e, t) => {
+      const u = Math.min(1, t), e = easeInOut(u);
+      const arc = Math.sin(u * Math.PI) * 0.45;
+      f.mesh.position.set(from.p.x + (toP.x - from.p.x) * e, from.p.y + (toP.y - from.p.y) * e + arc, from.p.z + (toP.z - from.p.z) * e);
+      f.mesh.quaternion.slerpQuaternions(from.q, toQ, e);
+      f.mesh.scale.setScalar(from.s + (toS - from.s) * e);
     }, () => {
-      this.stStep = 'lid'; this.state = 'station';
+      f.mesh.position.copy(toP); f.mesh.quaternion.copy(toQ); f.mesh.scale.setScalar(toS);
+      f.inBox = true; this.glowSoap(f, false); this.stPick = -1;
+      sndThump(0.5);
+      this.stBusy = false; this.state = 'station';
+      if (this.stSoaps.every((s) => s.inBox)) this.stStep = 'lid';
       this.stationUI();
     }, (t) => t);
   }
@@ -1141,15 +1180,18 @@ export class Game {
     });
   }
 
-  /** Antippen einer wartenden Seife an der Geschenktheke. */
+  /** Antippen einer fertigen Seife im Wandregal. Gibt den Index oder -1. */
   hitStationSoap() {
     _ray.setFromCamera(this.tapNdc, this.camera);
-    for (const f of this.stSoaps) {
-      if (_ray.intersectObject(f.mesh, false).length) return true;
+    let best = -1, bestD = 0.18;
+    (this.stSoaps || []).forEach((f, j) => {
+      if (!f || !f.mesh || !f.mesh.visible || f.inBox) return;
+      if (_ray.intersectObject(f.mesh, true).length) { best = j; bestD = 0; return; }
       _t.copy(f.mesh.position).project(this.camera);
-      if (Math.hypot(_t.x - this.tapNdc.x, (_t.y - this.tapNdc.y) * 0.6) < 0.16) return true;
-    }
-    return false;
+      const d = Math.hypot(_t.x - this.tapNdc.x, (_t.y - this.tapNdc.y) * 0.7);
+      if (d < bestD) { bestD = d; best = j; }
+    });
+    return best;
   }
 
   /** Deckel-Deko von oben auf den geschlossenen Deckel fallen lassen. */
@@ -1700,9 +1742,13 @@ export class Game {
     let pb = -1;
     if (this.state === 'pickPkg') pb = 0;   // Standard-Päckchen hüpft
     this.packages.update(time, pb);
-    // Seife auf dem Tisch hüpft leicht, solange man sie antippen soll
+    // Seifen im Regal wippen leicht, solange man sie antippen soll (schon verpackte bleiben in der Schachtel)
     if (this.inStation && this.state === 'station' && this.stStep === 'box' && !this.anims.length) {
-      this.stSoaps.forEach((f, j) => { const tt = time - j * 0.18; f.mesh.position.y = f.home.y + (this.stN > 1 ? Math.sin(tt * 2.2) * 0.035 : Math.max(0, Math.sin(tt * 5)) * 0.05 * (Math.sin(tt * 2.5) > 0 ? 1 : 0)); });
+      this.stSoaps.forEach((f, j) => {
+        if (!f || f.inBox || !f.home) return;
+        const tt = time - j * 0.18;
+        f.mesh.position.y = f.home.y + Math.sin(tt * 2.2) * 0.03;
+      });
     }
     if (this.state === 'pickSoap') this.bar.position.y = this.barBaseY + Math.max(0, Math.sin(time * 5)) * 0.05 * (Math.sin(time * 2.5) > 0 ? 1 : 0);
     if (this.state === 'decorFill' && !this.deco.busy) this.updateLidHint(time);
@@ -1831,7 +1877,7 @@ export class Game {
     const P = TABLE_SPOT.pkg;
     const nS = this.stN || 1, fitW = nS > 1 ? Math.max(S.fitW, MULTI[nS].w + 1.2) : S.fitW;
     // Sammel-Schachteln: mittig, Blick etwas höher (höhere Schachtel + schwebende Seifen ganz im Bild, über der Wunschkarte)
-    this.stLook.set(nS > 1 ? P.x : (P.x + STATION_SOAP.x) / 2, TABLE_Y + S.ly + (nS > 1 ? STATION_MULTI.ly : 0), P.z + S.lz + (nS > 1 ? STATION_MULTI.lz : 0));
+    this.stLook.set(P.x, TABLE_Y + S.ly, P.z + S.lz);
     _camDir.set(...S.dir).normalize();
     const d2 = Math.max(fitW / 2 / Math.tan(hf / 2), S.fitH * (fitW / S.fitW) / 2 / Math.tan(vf / 2));
     this.stPos.copy(this.stLook).addScaledVector(_camDir, d2);
