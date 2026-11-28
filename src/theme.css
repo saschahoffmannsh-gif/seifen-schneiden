@@ -766,6 +766,9 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
   font: 600 13px/1.05 var(--f-body); color: var(--ol); letter-spacing: .01em;
   white-space: nowrap; text-align: center;
 }
+/* kurz aufpoppende Zahl beim Einsammeln (alter Comic-Pop) */
+.shelf-pop { position: absolute; left: 0; top: 0; pointer-events: none; }
+.shelf-pop .popup { position: absolute; left: 0; top: 0; font-size: 38px; white-space: nowrap; }
 #shelf-hint {
   position: absolute; left: 0; right: 0; bottom: calc(var(--sa-bottom) + 14px); z-index: 3;
   text-align: center; pointer-events: none;

@@ -112,9 +112,37 @@ export const SHELF_EXTRAS = Object.fromEntries([
   extra(29, 'lemongras',   'Lemongras',   '🌾', 0xc7d76c),
   extra(30, 'mandel',      'Mandel',      '🥜', 0xe8cfae),
   extra(31, 'patchouli',   'Patchouli',   '🍂', 0x6e5a3e),
+  extra(32, 'rosmarin',    'Rosmarin',    '🌿', 0x7a9a6a),
+  extra(33, 'salbei',      'Salbei',      '🍃', 0x9fb08a),
+  extra(34, 'thymian',     'Thymian',     '🌱', 0x8fa06a),
+  extra(35, 'basilikum',   'Basilikum',   '🌿', 0x6fae5a),
+  extra(36, 'ingwer',      'Ingwer',      '🫚', 0xe0b05a),
+  extra(37, 'kurkuma',     'Kurkuma',     '🟠', 0xf0a830),
+  extra(38, 'kardamom',    'Kardamom',    '🫛', 0xb7c08a),
+  extra(39, 'sternanis',   'Sternanis',   '⭐', 0x8a5a3a),
+  extra(40, 'himbeere',    'Himbeere',    '🍓', 0xd6406a),
+  extra(41, 'blaubeere',   'Blaubeere',   '🫐', 0x5a6ab8),
+  extra(42, 'apfel',       'Apfel',       '🍏', 0xc9d86a),
+  extra(43, 'birne',       'Birne',       '🍐', 0xd6e07a),
+  extra(44, 'kirschbluete','Kirschblüte', '🌸', 0xf7c6d6),
+  extra(45, 'veilchen',    'Veilchen',    '🪻', 0x9a7ad0),
+  extra(46, 'ringelblume', 'Ringelblume', '🏵️', 0xf5a83a),
+  extra(47, 'sonnenblume', 'Sonnenblume', '🌻', 0xf2c53a),
+  extra(48, 'schokolade',  'Schokolade',  '🍫', 0x5a3626),
+  extra(49, 'karamell',    'Karamell',    '🍮', 0xc98a3a),
+  extra(50, 'mohn',        'Mohn',        '🌺', 0x6a6a8a),
+  extra(51, 'walnuss',     'Walnuss',     '🌰', 0xa07a50),
+  extra(52, 'ananas',      'Ananas',      '🍍', 0xf2d04a),
+  extra(53, 'kiwi',        'Kiwi',        '🥝', 0x9ac85a),
+  extra(54, 'wassermelone','Wassermelone','🍉', 0xe86a7a),
+  extra(55, 'traube',      'Traube',      '🍇', 0x8a5a9a),
+  extra(56, 'gurke',       'Gurke',       '🥒', 0xa8d89a),
+  extra(57, 'hibiskus',    'Hibiskus',    '🌺', 0xd82a5a),
+  extra(58, 'rooibos',     'Rooibos',     '🫖', 0xb04a2a),
+  extra(59, 'holunder',    'Holunder',    '💐', 0x7a5a8a),
 ]);
 
-/** All 32 shop sorts: 12 playable SOAP_LIST + 20 historical cabinet extras. */
+/** All 60 shop sorts: 12 playable SOAP_LIST + 20 historical cabinet extras + 28 new (SS-21). */
 export const SHELF_SOAP_LIST = [...SOAP_LIST, ...Object.values(SHELF_EXTRAS)];
 export const SHELF_SOAP_BY_ID = Object.fromEntries(SHELF_SOAP_LIST.map((s) => [s.id, s]));
 export const SHELF_SOAP_BY_KEY = { ...SOAPS, ...SHELF_EXTRAS };

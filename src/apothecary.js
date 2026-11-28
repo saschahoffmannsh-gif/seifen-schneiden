@@ -1,8 +1,8 @@
 // Gemaltes Seifenregal (SS-20): 2D-Panorama, Schrank fest in der Welt,
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
 import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
-import cabinetUrl from './assets/shelf/cabinet-8col.webp';
-import cabinetMeta from './assets/shelf/cabinet-8col.json';
+import cabinetUrl from './assets/shelf/cabinet-12col.webp';
+import cabinetMeta from './assets/shelf/cabinet-12col.json';
 
 const soapUrlByKey = import.meta.glob('./assets/shelf/soap-*.webp', { eager: true, import: 'default' });
 const soapUrl = (key) => soapUrlByKey[`./assets/shelf/soap-${key}.webp`];
@@ -86,6 +86,7 @@ export function mountApothecary(canvas, getItems) {
   let scale = 1, bandY = 0, cabW = 0, cabH = 0, viewW = 0, viewH = 0, maxCam = 0;
   let placed = []; // { soap, pieces, cell, stars: [{lx,ly,r,ph}] }
   let pills = [];
+  let seen = new Map(), pops = [], isVorrat = false;
 
   function layout() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -112,6 +113,7 @@ export function mountApothecary(canvas, getItems) {
 
   function fillSoaps() {
     const { items, caption } = pack(getItems);
+    isVorrat = /Vorrat/i.test(caption || '');
     if (msg) {
       msg.textContent = caption || '';
       msg.hidden = !caption;
@@ -142,6 +144,30 @@ export function mountApothecary(canvas, getItems) {
       placed.push({ soap, pieces, cell, stars });
     }
     placeLabels();
+    // Vorrat: nur beim Einsammeln poppt kurz eine Zahl hoch (wie früher), keine Dauer-Anzeige.
+    const next = new Map();
+    for (const p of placed) next.set(p.soap.id, p.pieces);
+    if (isVorrat) {
+      let k = 0;
+      for (const p of placed) {
+        const d = p.pieces - (seen.get(p.soap.id) || 0);
+        if (d > 0) popNumber(p.cell, d, 350 + (k++) * 160);
+      }
+      seen = next;
+    } else seen = new Map();
+  }
+
+  function popNumber(cell, n, delay) {
+    setTimeout(() => {
+      if (!running || !labelsEl) return;
+      const el = document.createElement('div');
+      el.className = 'shelf-pop';
+      el.innerHTML = `<span class="popup">+${n}</span>`;
+      labelsEl.appendChild(el);
+      const rec = { el, cell, until: performance.now() + 1200 };
+      pops.push(rec);
+      syncLabels();
+    }, delay);
   }
 
   function placeLabels() {
@@ -151,7 +177,7 @@ export function mountApothecary(canvas, getItems) {
     for (const p of placed) {
       const el = document.createElement('div');
       el.className = 'shelf-pill';
-      el.textContent = `${p.soap.name} ×${p.pieces}`;
+      el.textContent = p.soap.name;
       labelsEl.appendChild(el);
       pills.push({ el, cell: p.cell });
     }
@@ -165,6 +191,12 @@ export function mountApothecary(canvas, getItems) {
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
       const pad = 20;
       el.style.visibility = (x < -pad || x > viewW + pad) ? 'hidden' : 'visible';
+    }
+    const now = performance.now();
+    pops = pops.filter((q) => { if (now > q.until) { q.el.remove(); return false; } return true; });
+    for (const q of pops) {
+      const x = q.cell.cx * scale - camX, y = bandY + q.cell.openTop * scale + 18;
+      q.el.style.transform = `translate(${x}px, ${y}px)`;
     }
   }
 
@@ -267,6 +299,8 @@ export function mountApothecary(canvas, getItems) {
     },
     stop() {
       running = false;
+      for (const q of pops) q.el.remove();
+      pops = [];
       dragging = false;
       vel = 0;
       cancelAnimationFrame(raf);
