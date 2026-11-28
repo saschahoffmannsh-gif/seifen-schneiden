@@ -1,5 +1,5 @@
 import { barsNeeded, makeOrder } from './orders.js';
-import { SOAP_LIST } from './soaps.js';
+import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
 import './sound.js';   // zuerst: Ton an/aus (vor dem ersten AudioContext)
 import { ADDITIVES } from './additives.js';
 import { DECO_ITEMS } from './decoItems.js';
@@ -74,7 +74,7 @@ window.__menu = createMenu({
     shelfContents: () => {
       const taken = SOAP_LIST.map((soap) => { const s = game.supply.get(soap.id); return s && s.pieces > 0 ? { soap, pieces: s.pieces } : null; }).filter(Boolean);
       if (taken.length) return { items: taken, caption: 'Dein Vorrat für den Auftrag' };
-      return { items: SOAP_LIST.map((soap) => ({ soap, pieces: 2 })), caption: 'Die Sorten der Manufaktur' };
+      return { items: SHELF_SOAP_LIST.map((soap) => ({ soap, pieces: 2 })), caption: 'Die Sorten der Manufaktur' };
     } },
 });
 game.onRoomDone = () => window.__menu.show();

@@ -66,5 +66,55 @@ export const SOAPS = {
   },
 };
 export const SOAP_LIST = Object.values(SOAPS);
+for (const [k, s] of Object.entries(SOAPS)) s.key = k;
 export const SOAP_BY_ID = SOAP_LIST.slice().sort((a, b) => a.id - b.id);
 
+/** Extra sorts from the old A–Z cabinet (src/cabinet.js LOCKED, commit 5405cfc).
+ *  Not used in the kitchen / orders; the painted shop display shows every sort once. */
+const lighten = (h, t = 0.42) => {
+  const r = (h >> 16) & 255, g = (h >> 8) & 255, b = h & 255;
+  const L = (c) => Math.round(c + (255 - c) * t);
+  return (L(r) << 16) | (L(g) << 8) | L(b);
+};
+const darken = (h, t = 0.35) => {
+  const r = (h >> 16) & 255, g = (h >> 8) & 255, b = h & 255;
+  const D = (c) => Math.round(c * (1 - t));
+  return (D(r) << 16) | (D(g) << 8) | D(b);
+};
+const extra = (id, key, name, emoji, color) => {
+  const light = lighten(color), accent = darken(color);
+  const hx = (n) => '#' + n.toString(16).padStart(6, '0');
+  return [key, {
+    id, name, emoji, extra: true, key,
+    base: hex(color), light: hex(light), accent: hex(accent),
+    swatch: `linear-gradient(${hx(light)}, ${hx(color)} 60%, ${hx(accent)})`,
+  }];
+};
+
+export const SHELF_EXTRAS = Object.fromEntries([
+  extra(12, 'ziegenmilch', 'Ziegenmilch', '🥛', 0xf1ece0),
+  extra(13, 'olive',       'Olive',       '🫒', 0xa7a85a),
+  extra(14, 'sandelholz',  'Sandelholz',  '🪵', 0xb98a5e),
+  extra(15, 'meersalz',    'Meersalz',    '🌊', 0x9ec9de),
+  extra(16, 'kirsche',     'Kirsche',     '🍒', 0xb8344e),
+  extra(17, 'mango',       'Mango',       '🥭', 0xf6b13d),
+  extra(18, 'zimt',        'Zimt',        '🌰', 0xa0582c),
+  extra(19, 'eukalyptus',  'Eukalyptus',  '🍃', 0x7fb6a4),
+  extra(20, 'hafer',       'Hafer',       '🌾', 0xe3d2a8),
+  extra(21, 'jasmin',      'Jasmin',      '💮', 0xf7f1d6),
+  extra(22, 'pfirsich',    'Pfirsich',    '🍑', 0xf7b78f),
+  extra(23, 'kaffee',      'Kaffee',      '☕', 0x6b4529),
+  extra(24, 'sheabutter',  'Sheabutter',  '🧈', 0xefe2c0),
+  extra(25, 'teebaum',     'Teebaum',     '🌿', 0x86a77a),
+  extra(26, 'aloe',        'Aloe',        '🌱', 0xb8dd9a),
+  extra(27, 'granatapfel', 'Granatapfel', '🍎', 0xa3243b),
+  extra(28, 'bergamotte',  'Bergamotte',  '🍋', 0xd9d36a),
+  extra(29, 'lemongras',   'Lemongras',   '🌾', 0xc7d76c),
+  extra(30, 'mandel',      'Mandel',      '🥜', 0xe8cfae),
+  extra(31, 'patchouli',   'Patchouli',   '🍂', 0x6e5a3e),
+]);
+
+/** All 32 shop sorts: 12 playable SOAP_LIST + 20 historical cabinet extras. */
+export const SHELF_SOAP_LIST = [...SOAP_LIST, ...Object.values(SHELF_EXTRAS)];
+export const SHELF_SOAP_BY_ID = Object.fromEntries(SHELF_SOAP_LIST.map((s) => [s.id, s]));
+export const SHELF_SOAP_BY_KEY = { ...SOAPS, ...SHELF_EXTRAS };
