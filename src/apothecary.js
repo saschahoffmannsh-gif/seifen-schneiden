@@ -1,6 +1,9 @@
 // Gemaltes Seifenregal (SS-20): 2D-Panorama, Schrank fest in der Welt,
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
 import { SOAP_LIST, SHELF_SOAP_LIST, SHELF_SOAP_BY_ID } from './soaps.js';
+import { LUXURY_SOAPS, LUX_BY_ID, luxVisible, luxBuyable, isLuxUnlocked } from './luxury.js';
+import { luxuryThumb, luxCss } from './luxuryLooks.js';
+import { progressInfo } from './progress.js';
 import { ICON, rich } from './icons.js';
 import { isSortUnlocked, sortPrice, sortLevel } from './progress.js';
 import { sndDrawer, sndWood, sndBuzz, haptic } from './audio.js';
@@ -114,7 +117,9 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     const needBot = need && !need.hidden ? Math.max(0, need.getBoundingClientRect().bottom - box.top) : 0;
     const topHUD = Math.max(headBot, needBot) + 4 || 80;
     const hintTop = hint ? hint.getBoundingClientRect().top - box.top : viewH - 56;
-    const botHUD = Math.max(0, viewH - hintTop) + 4;
+    const luxEl = document.getElementById('shelf-lux');
+    const luxTop = luxEl && !luxEl.hidden ? luxEl.getBoundingClientRect().top - box.top : hintTop;
+    const botHUD = Math.max(0, viewH - Math.min(hintTop, luxTop)) + 4;
     const bandH = Math.max(140, viewH - topHUD - botHUD);
     bandY = topHUD;
     scale = bandH / cabinetMeta.height;
@@ -237,7 +242,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     const ids = [...pick.need];
     const soaps = ids.map((id) => {
       const fromPlaced = placed.find((p) => p.soap.id === id);
-      return (fromPlaced && fromPlaced.soap) || SHELF_SOAP_BY_ID[id] || SOAP_LIST.find((s) => s.id === id);
+      return (fromPlaced && fromPlaced.soap) || SHELF_SOAP_BY_ID[id] || LUX_BY_ID[id] || SOAP_LIST.find((s) => s.id === id);
     }).filter(Boolean);
     el.hidden = false;
     el.innerHTML = '<div class="sn-bar"><span class="sn-lab">Gesucht</span><div class="sn-row">'
@@ -257,6 +262,64 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       else sp.textContent = pick ? `Tippe die gesuchten Seifen · ${chosen.size}/${pick.need.size}` : sp.dataset.base;
     }
     renderNeed();
+    renderLux();
+  }
+
+  function maybeComplete() {
+    if (!pick) return;
+    if (chosen.size === pick.need.size) {
+      completing = setTimeout(() => { completing = 0; if (running && pick && hooks.onPicked) hooks.onPicked([...chosen]); }, 900);
+    } else {
+      clearTimeout(completing); completing = 0;
+    }
+  }
+
+  function renderLux() {
+    const el = document.getElementById('shelf-lux');
+    if (!el) return;
+    const lvl = progressInfo().level;
+    if (!luxVisible(lvl)) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const need = pick ? pick.need : null;
+    el.innerHTML = '<div class="lx-bar"><span class="lx-lab">Luxus</span><div class="lx-row">'
+      + LUXURY_SOAPS.map((s) => {
+        const open = isLuxUnlocked(s.key);
+        const gated = !open && !luxBuyable(s, lvl);
+        const cls = [!open ? 'locked' : '', need && need.has(s.id) ? 'need' : '', chosen.has(s.id) ? 'sel' : ''].filter(Boolean).join(' ');
+        const sub = open ? s.name : (gated ? 'Stufe ' + s.minLevel : s.cost + ' 🪙');
+        return `<button type="button" class="lx-chip ${cls}" data-key="${s.key}"><img src="${luxuryThumb(s, 72, 116)}" alt=""><b>${sub}</b></button>`;
+      }).join('')
+      + '</div></div>';
+    for (const b of el.querySelectorAll('.lx-chip')) {
+      b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); onLuxTap(b.dataset.key); };
+    }
+  }
+
+  function onLuxTap(key) {
+    if (completing) return;
+    const s = LUXURY_SOAPS.find((x) => x.key === key);
+    if (!s) return;
+    if (!isLuxUnlocked(s.key)) {
+      if (hooks.onLuxLocked) hooks.onLuxLocked(s);
+      else if (hooks.onLocked) hooks.onLocked(s);
+      else sndWood(0, 0.45);
+      haptic(8);
+      return;
+    }
+    if (!pick) { updatePickHint('Die nimmst du, wenn ein Auftrag sie braucht'); return; }
+    const id = s.id;
+    if (pick.need.has(id)) {
+      if (chosen.has(id)) { chosen.delete(id); sndWood(0, 0.5); haptic(6); updatePickHint(); maybeComplete(); return; }
+      chosen.add(id);
+      sndDrawer(); haptic(12);
+      updatePickHint();
+      maybeComplete();
+    } else {
+      sndBuzz(); haptic([12, 40, 16]);
+      updatePickHint('Die brauchst du nicht');
+      clearTimeout(flashT); flashT = setTimeout(() => updatePickHint(), 1500);
+      renderLux();
+    }
   }
 
   function cellAt(px, py) {
@@ -287,9 +350,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       sndDrawer(); haptic(12);
       popNumber(p.cell, pick.bars[id] || 1, 0);
       updatePickHint();
-      if (chosen.size === pick.need.size) {
-        completing = setTimeout(() => { completing = 0; if (running && pick && hooks.onPicked) hooks.onPicked([...chosen]); }, 900);
-      }
+      maybeComplete();
     } else {
       // sanft ablehnen: Seife wackelt kurz, Hinweis erscheint, nichts wird genommen
       wrong.set(id, performance.now());
@@ -550,6 +611,8 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       };
     },
     hasChosen(key) {
+      const lux = LUXURY_SOAPS.find((x) => x.key === key);
+      if (lux) return chosen.has(lux.id);
       const p = placed.find((x) => x.soap.key === key);
       return !!(p && chosen.has(p.soap.id));
     },
@@ -563,9 +626,12 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     },
     tapKey(key) {
       if (!isDebug()) return false;
+      if (LUXURY_SOAPS.some((x) => x.key === key)) { onLuxTap(key); return true; }
+      this.focus(key);
       const s = this.screenOf(key);
       if (!s) return false;
-      onTap(s.x, s.y);
+      const box = canvas.getBoundingClientRect();
+      onTap(s.left + s.width / 2 - box.left, s.top + s.height / 2 - box.top);
       return true;
     },
     reveal(key) {

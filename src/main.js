@@ -1,3 +1,4 @@
+import { LUXURY_SOAPS } from './luxury.js';
 import { barsNeeded, makeOrder, orderSorts } from './orders.js';
 import { SHELF_SOAP_LIST } from './soaps.js';
 import * as progress from './progress.js';
@@ -84,6 +85,7 @@ window.__menu = createMenu({
     orderInfo: () => (game.order ? { customer: game.order.customer, stocked: game.stocked } : null),
     takeSoaps: () => game.takeSoaps(),
     offerSort: (soap) => game.offerSort(soap),
+    offerLux: (soap) => game.offerLux(soap),
     shelfContents: () => {
       if (game.needsSoaps) {
         const o = game.order, bars = barsNeeded(o);
@@ -113,6 +115,7 @@ installDebug({
   __additives: ADDITIVES,
   __customers: customers,
   __daily: daily,
+  __luxury: { LUXURY_SOAPS },
 });
 
 // FPS-Anzeige mit ?fps=1

@@ -13,6 +13,7 @@
 import { SOAP_BY_ID } from './soaps.js';
 import { SPRITE_LOOKS, spriteRgb } from './soapSpriteLooks.js';
 import { BLOCK } from './config.js';
+import { luxColorAt, luxRough } from './luxuryLooks.js';
 
 const NX = 15, NY = 24, NZ = 10;   // Entwurfsraster der Looks (fein); das Spiel-Raster (BLOCK) wird darauf abgebildet
 const SX = NX / BLOCK.nx, SY = NY / BLOCK.ny, SZ = NZ / BLOCK.nz;
@@ -199,6 +200,7 @@ function spriteColorAt(soap, x, y, z, out) {
 }
 
 function lookAt(soap, x, y, z, out) {
+  if (soap && soap.lux) return luxColorAt(soap, x, y, z, out);
   const L = LOOKS[soap.id];
   if (L) return L.colorAt(x, y, z, out);
   if (soap.key && SPRITE_LOOKS[soap.key]) return spriteColorAt(soap, x, y, z, out);
@@ -210,8 +212,8 @@ export function lookColor(soap, i, j, k, out) {
   // Würfelmitte des (gröberen) Spiel-Rasters ins Entwurfsraster der Looks (15 x 24 x 10) umrechnen
   return lookAt(soap, (i + 0.5) * SX, (j + 0.5) * SY, (k + 0.5) * SZ, out);
 }
-export const hasMotif = (soap) => !!(LOOKS[soap.id] ? LOOKS[soap.id].motif : (soap.key && SPRITE_LOOKS[soap.key]));
-export const lookRough = (soap) => (LOOKS[soap.id] ? LOOKS[soap.id].rough : 0.4);
+export const hasMotif = (soap) => !!(soap && soap.lux) || !!(LOOKS[soap.id] ? LOOKS[soap.id].motif : (soap.key && SPRITE_LOOKS[soap.key]));
+export const lookRough = (soap) => (soap && soap.lux) ? luxRough(soap) : (LOOKS[soap.id] ? LOOKS[soap.id].rough : 0.4);
 
 /** Vorderseite einer Sorte als Bild (Ausschnitt x0..x1, y0..y1 im Würfelraster). */
 function drawFace(g, soap, ox, oy, w, h, x0 = 0, x1 = NX, y0 = 0, y1 = NY) {

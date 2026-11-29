@@ -12,6 +12,7 @@ import { SOAP_SHAPES, DEFAULT_SHAPE } from './shapes.js';
 import { PCT_PER_SLICE } from './config.js';
 import { BAR_SLICES } from './save.js';
 import { CUSTOMER_NAMES, getCustomer, prefHints, keysInFamily, bulkSoapCount } from './customers.js';
+import { rollLuxuryAnteil, applyLuxuryAnteil, luxPay, unlockedLuxury, LUX_BY_KEY } from './luxury.js';
 
 const CUSTOMERS = CUSTOMER_NAMES;
 let nextId = 1;
@@ -107,7 +108,7 @@ function makeMix(kinds, firstPct = 0) {
  * Mehrere Seifen: alle teilen sich eine Sorte (das Rätsel: Anteile über die Seifen addieren),
  * höchstens 4 Sorten insgesamt (so viele Plätze hat das Regal).
  */
-export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0, sorts, keys, mix, kind = null, customer: forced, level = 1 } = {}) {
+export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0, sorts, keys, mix, kind = null, customer: forced, level = 1, lux = null, luxPct = 0 } = {}) {
   let customer = forced && CUSTOMERS.includes(forced) ? forced : null;
   if (!customer) {
     do { customer = CUSTOMERS[(Math.random() * CUSTOMERS.length) | 0]; } while (avoid.includes(customer) && avoid.length < CUSTOMERS.length);
@@ -172,7 +173,21 @@ export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done =
     const reward = 36 + mix.length * 4 + (additive ? 8 : 0) + shape.bonus + ((Math.random() * 4) | 0) * 2;
     return { mix, additive, shape, reward, qty: 1 };
   });
+  // SS-33: optionaler Luxus-Anteil (nur nach Proben an genau diesen Kunden, oder im Test erzwungen)
+  if (!first) {
+    const forcedLux = typeof lux === 'string' ? LUX_BY_KEY[lux] : (lux && lux.key ? lux : null);
+    const hit = forcedLux
+      ? { lux: forcedLux, pct: luxPct >= 20 ? 20 : 10, pay: luxPay(forcedLux, luxPct >= 20 ? 20 : 10) }
+      : rollLuxuryAnteil(customer, { unlocked: unlockedLuxury() });
+    if (hit && items[0]) {
+      const it = items[0];
+      it.mix = applyLuxuryAnteil(it.mix, hit.lux, hit.pct);
+      it.lux = { soap: hit.lux, pct: hit.pct, pay: hit.pay, badge: hit.lux.badge };
+      it.reward += hit.pay;
+    }
+  }
   if (kind === 'gift') {
+
     for (const it of items) it.reward = Math.round(it.reward * 1.25) + 10;
   } else if (kind === 'bulk') {
     for (const it of items) it.reward = Math.round(it.reward * 1.12) + 6;
@@ -193,6 +208,7 @@ export function setItem(order, k) {
   order.cur = k;
   order.mix = it.mix; order.soaps = it.mix.map((m) => m.soap);
   order.additive = it.additive; order.shape = it.shape; order.reward = it.reward;
+  order.lux = it.lux || null;
   return order;
 }
 

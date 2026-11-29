@@ -9,6 +9,10 @@ import { makeReliefTexture, RELIEF_SLOPE } from './relief.js';
 import { makeBlobTexture } from './setting/textures.js';
 import { MIDDLE_SHELF, SHELF_Z, WALL_Z } from './setting/wall.js';
 import { makeFaceAtlas, hasMotif, ATLAS_COLS, ATLAS_ROWS } from './soapLooks.js';
+import { isLuxury } from './luxury.js';
+import { LUXURY_SOAPS } from './luxury.js';
+import { makeLuxuryAtlas, luxAtlasIndex } from './luxuryLooks.js';
+
 
 const MAX = 4;
 const SPARE_SHOWN = 2;                // SS-17: so viele Ersatzstücke je Sorte liegen UNTER dem obersten (Stapel max. 3, Schild zeigt die echte Anzahl)
@@ -140,14 +144,30 @@ export class ShelfSoaps {
     faceGeo.setAttribute('aTile', this.tile);
     this.face = new THREE.InstancedMesh(faceGeo, faceMat, MAX);
     this.faceOffset = new THREE.Matrix4().makeTranslation(0, 0, BD / 2 + 0.002);
+    const luxN = LUXURY_SOAPS.length;
+    const luxMap = new THREE.CanvasTexture(makeLuxuryAtlas());
+    luxMap.colorSpace = THREE.SRGBColorSpace; luxMap.anisotropy = 4;
+    const luxMat = mat.clone();
+    luxMat.map = luxMap; luxMat.normalMap = null;
+    luxMat.roughness = 0.18; luxMat.metalness = 0.55; luxMat.envMapIntensity = 1.2;
+    luxMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aLux;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          { float c = aLux; vMapUv = vec2((c + uv.x) / ${luxN}.0, uv.y); }`);
+    };
+    const luxGeo = new THREE.PlaneGeometry(BW - 2 * r, BH - 2 * r);
+    this.luxTile = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
+    luxGeo.setAttribute('aLux', this.luxTile);
+    this.luxFace = new THREE.InstancedMesh(luxGeo, luxMat, MAX);
     const blobMat = new THREE.MeshBasicMaterial({ map: makeBlobTexture(), transparent: true, depthWrite: false });
     this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat, MAX);
-    for (const m of [this.body, this.face, this.blob]) {
+    for (const m of [this.body, this.face, this.luxFace, this.blob]) {
       for (let i = 0; i < MAX; i++) m.setMatrixAt(i, _zero);
       m.frustumCulled = false;
       scene.add(m);
     }
-    for (let i = 0; i < MAX; i++) { this.body.setColorAt(i, _c.set(1, 1, 1)); this.face.setColorAt(i, _c); }
+    for (let i = 0; i < MAX; i++) { this.body.setColorAt(i, _c.set(1, 1, 1)); this.face.setColorAt(i, _c); this.luxFace.setColorAt(i, _c); }
 
     // Ersatzstücke (weitere volle Stücke derselben Sorte) stehen leicht versetzt hinter dem vordersten
     this.spare = new THREE.InstancedMesh(this.body.geometry, mat, MAX * SPARE_SHOWN);
@@ -172,7 +192,7 @@ export class ShelfSoaps {
   /** SS-15 Geschenktheke: statt der Rezept-Seifen liegen Bänder, Papier und Stempel im Regal. */
   setStation(on) {
     this.stationOn = on;
-    for (const m of [this.body, this.face, this.blob, this.spare]) m.visible = !on;
+    for (const m of [this.body, this.face, this.luxFace, this.blob, this.spare]) m.visible = !on;
     this.rack.deco.visible = on;
     this.drawLabels();
   }
@@ -223,10 +243,13 @@ export class ShelfSoaps {
       if (!soap || (fracs && fracs[i] === 0)) { this.hide(i); continue; }   // Sorte ganz aufgebraucht
       _c.setRGB(soap.base[0], soap.base[1], soap.base[2], THREE.SRGBColorSpace);
       this.body.setColorAt(i, _c); this.face.setColorAt(i, _c.set(1, 1, 1));
-      this.tile.array[i] = soap.id + (hasMotif(soap) ? 100 : 0);
+      this.luxFace.setColorAt(i, _c.set(1, 1, 1));
+      const lux = isLuxury(soap);
+      this.tile.array[i] = lux ? 0 : soap.id + (hasMotif(soap) ? 100 : 0);
+      this.luxTile.array[i] = lux ? luxAtlasIndex(soap) : 0;
       this.hide(i);
     }
-    this.body.instanceColor.needsUpdate = true; this.face.instanceColor.needsUpdate = true; this.tile.needsUpdate = true;
+    this.body.instanceColor.needsUpdate = true; this.face.instanceColor.needsUpdate = true; this.tile.needsUpdate = true; this.luxTile.needsUpdate = true; this.luxFace.instanceColor.needsUpdate = true;
     this.blob.instanceMatrix.needsUpdate = true;
   }
 
@@ -273,13 +296,15 @@ export class ShelfSoaps {
     if (lie) _q.multiply(_qz.setFromAxisAngle(_lieAxis, LIE * lie));
     _m.compose(pos, _q, _s.set(scale, scale, scale * this.frac[i]));
     this.body.setMatrixAt(i, _m);
-    this.face.setMatrixAt(i, _m2.multiplyMatrices(_m, this.faceOffset));
-    this.body.instanceMatrix.needsUpdate = true; this.face.instanceMatrix.needsUpdate = true;
+    const lux = isLuxury(this.soaps[i]);
+    this.face.setMatrixAt(i, lux ? _zero : _m2.multiplyMatrices(_m, this.faceOffset));
+    this.luxFace.setMatrixAt(i, lux ? _m2.multiplyMatrices(_m, this.faceOffset) : _zero);
+    this.body.instanceMatrix.needsUpdate = true; this.face.instanceMatrix.needsUpdate = true; this.luxFace.instanceMatrix.needsUpdate = true;
   }
 
   hide(i) {
-    this.body.setMatrixAt(i, _zero); this.face.setMatrixAt(i, _zero); this.blob.setMatrixAt(i, _zero);
-    this.body.instanceMatrix.needsUpdate = true; this.face.instanceMatrix.needsUpdate = true; this.blob.instanceMatrix.needsUpdate = true;
+    this.body.setMatrixAt(i, _zero); this.face.setMatrixAt(i, _zero); this.luxFace.setMatrixAt(i, _zero); this.blob.setMatrixAt(i, _zero);
+    this.body.instanceMatrix.needsUpdate = true; this.face.instanceMatrix.needsUpdate = true; this.luxFace.instanceMatrix.needsUpdate = true; this.blob.instanceMatrix.needsUpdate = true;
   }
 
   /** Antippen: welche Seife wurde getroffen? (nur beim Tippen aufgerufen) */

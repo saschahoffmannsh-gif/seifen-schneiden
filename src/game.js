@@ -13,6 +13,9 @@
 import * as THREE from 'three';
 import { BLOCK, BOWL, CUBE, CUT, OVEN_SECONDS, BLOCK_BASE_Y, SLICES, MOULD_CUBES, PCT_PER_SLICE } from './config.js';
 import { SOAP_BY_ID } from './soaps.js';
+import { LUXURY_SOAPS, applyLuxuryUnlocks, luxVisible, luxBuyable, luxuryUnlockedBetween, recordSample, rememberLastLux, isLuxury, LUX_SAVE_PREFIX, LUX_BY_KEY } from './luxury.js';
+import { luxuryThumb, luxMetal, luxRough } from './luxuryLooks.js';
+import { LuxuryPack } from './luxuryPack.js';
 import { makeMarbleTexture } from './marble.js';
 import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndMetalLid, sndMetalTick, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, haptic } from './audio.js';
 import { fx } from './fx.js';
@@ -148,6 +151,9 @@ export class Game {
     this.drag = null; this.armed = null;
     applyUnlocks(PACKAGE_TYPES, 'pkg:');
     applyUnlocks(ADDITIVES, 'add:');
+    applyLuxuryUnlocks();
+    this.luxPack = new LuxuryPack(scene);
+    this.packSample = null;
     this.additives = [];          // Zusätze in der aktuellen Seifenmasse
     this.pcts = {};               // aktuelle Anteile in der Form (Prozent je Sorten-id), ohne Allokation pro Frame
     this.stockOf = (id) => save.stock(id);
@@ -227,6 +233,8 @@ export class Game {
       first, done: save.done, soapCount, kind, level,
       customer: opts.customer,
       avoid: this.noteNames(), avoidRecipes: this.noteRecipes(),
+      lux: opts.lux || null, luxPct: opts.luxPct || 0,
+      keys: opts.keys, mix: opts.mix,
     });
   }
 
@@ -305,6 +313,7 @@ export class Game {
     const c = this.loose.typeCounts;
     let fill = 0;
     for (const s of SOAP_BY_ID) { const p = c[s.id] * 100 / MOULD_CUBES; this.pcts[s.id] = p; fill += p; }
+    for (const s of LUXURY_SOAPS) { const p = (c[s.id] || 0) * 100 / MOULD_CUBES; this.pcts[s.id] = p; fill += p; }
     this.fillPct = fill;
     const ev = mixAccuracy({ mix: this.order.mix, pcts: this.pcts, fill }, mixTolerance(progressInfo().level));
     this.ui.setMix(this.order, this.pcts, fill, this.additives, null, null, { soft: ev.soft, tight: ev.tight, perfect: ev.perfect });
@@ -355,6 +364,7 @@ export class Game {
     if (!isDebug()) return null;
     this.pcts = { ...(this.pcts || {}) };
     for (const s of SOAP_BY_ID) this.pcts[s.id] = 0;
+    for (const s of LUXURY_SOAPS) this.pcts[s.id] = 0;
     let sum = 0;
     for (const [id, v] of Object.entries(pctsById || {})) {
       const n = +v || 0;
@@ -397,8 +407,29 @@ export class Game {
       this.notes.set(i, o);
     }
     this.toChoose();
-    return this.notes.orders.map((o) => o && ({ id: o.id, customer: o.customer, kind: o.kind, n: (o.items || []).length, hints: o.hints }));
+    return this.notes.orders.map((o) => o && ({ id: o.id, customer: o.customer, kind: o.kind, n: (o.items || []).length, hints: o.hints, lux: o.lux || null }));
   }
+
+  /** Test-Hook: alle Luxusseifen freischalten und optional Münzen setzen. */
+  debugUnlockLuxury(coins) {
+    if (!isDebug()) return null;
+    for (const s of LUXURY_SOAPS) { save.unlock(LUX_SAVE_PREFIX + s.key); s.unlocked = true; }
+    if (coins != null) { this.coins = coins | 0; save.coins = this.coins; this.ui.setCoins(this.coins); }
+    return { unlocked: LUXURY_SOAPS.map((s) => s.key), coins: this.coins };
+  }
+
+  /** Test-Hook: Proben-Zähler eines Kunden setzen. */
+  debugSetSamples(name, key, n) {
+    if (!isDebug()) return null;
+    const rec = friendState(name);
+    const all = save.friends;
+    if (!all[name]) all[name] = { xp: rec.xp, hearts: rec.hearts, orders: rec.orders, gifts: [] };
+    if (!all[name].samples) all[name].samples = {};
+    if (key) all[name].samples[key] = Math.max(0, n | 0);
+    save.flush();
+    return { name, samples: { ...all[name].samples } };
+  }
+
 
   /** Sorten der Bestellung, von denen noch deutlich zu wenig in der Form ist. */
   missingSoaps() { return this.order ? this.order.mix.filter((m) => (this.pcts[m.soap.id] || 0) < m.pct - 4).map((m) => m.soap) : []; }
@@ -707,6 +738,11 @@ export class Game {
     for (const s of SOAP_BY_ID) if (counts[s.id] > 0) {
       parts.push({ rgb: s.base, w: counts[s.id] });
     }
+    let luxPart = null;
+    for (const s of LUXURY_SOAPS) if ((counts[s.id] || 0) > 0) {
+      parts.push({ rgb: s.base, w: counts[s.id] });
+      luxPart = s;
+    }
     // Farben abwechselnd mischen, damit Adern verschiedener Sorten nebeneinander liegen
     parts.sort((a, b) => (a.rgb[0] + a.rgb[2]) - (b.rgb[0] + b.rgb[2]));
     // Zusätze: Tönung + Sprenkel in die Textur, Glanz ins Material
@@ -717,11 +753,16 @@ export class Game {
       if (a.fx.specks) fx.specks.push(a.fx.specks);
       sheen += a.fx.sheen || 0;
     }
+    if (luxPart) {
+      sheen += 0.12;
+      fx.specks.push({ colors: ['#fff8e0', '#ffe27a', '#ffffff'], n: 70, r: [0.7, 1.6] });
+    }
     if (this.barMat.map && !this.keptMaps.has(this.barMat.map)) this.barMat.map.dispose();   // fertige, wartende Seifen behalten ihre Textur
     this.barMat.map = makeMarbleTexture(parts, 256, fx);
-    this.barMat.roughness = Math.max(0.12, 0.35 - sheen);
+    this.barMat.roughness = Math.max(0.10, 0.35 - sheen);
+    this.barMat.metalness = luxPart ? luxMetal(luxPart) * 0.55 : 0;
     this.barMat.needsUpdate = true;
-    this.barTopMat.map = this.barMat.map; this.barTopMat.roughness = this.barMat.roughness; this.barTopMat.needsUpdate = true;
+    this.barTopMat.map = this.barMat.map; this.barTopMat.roughness = this.barMat.roughness; this.barTopMat.metalness = this.barMat.metalness; this.barTopMat.needsUpdate = true;
     this.shape = null;   // Form wird erst beim Ausformen gewählt
     this.fill = Math.max(0.08, this.loose.fillHeight());
     this.liquid.visible = true;
@@ -1124,6 +1165,7 @@ export class Game {
     TABLE_SPOT.pkg.x = 0;
     this.camVersion = -1;
     this.inStation = true; this.stStep = 'table'; this.stTile = null; this.stPick = -1; this.stOptsOpen = false;
+    this.packSample = null; if (this.luxPack) this.luxPack.clear();
     this.shelf.setStation(true);
     if (this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
     let typ = this.pkgType && this.pkgType.unlocked ? this.pkgType : PACKAGE_TYPES[0];
@@ -1273,7 +1315,7 @@ export class Game {
     const o = this.order, wishes = [], step = this.stStep, n = this.stN || 1;
     // Wünsche aller Seifen des Auftrags (je Seife ein Icon, Haken wenn erfüllt)
     for (const f of this.stSoaps || []) {
-      if (f.additive) wishes.push({ icon: `<em>${f.additive.emoji}</em>`, name: f.additive.name, ok: f.addOk });
+      if (f.additive) wishes.push({ icon: `<em>${f.additive.emoji || '✦'}</em>`, name: f.additive.name || 'Zusatz', ok: f.addOk });
       if (f.shape && f.shape !== DEFAULT_SHAPE) wishes.push({ icon: `<img src="${shapeIconURL(f.shape.id, 48)}" alt="">`, name: f.shape.name, ok: f.shapeOk });
     }
     let options;
@@ -1304,9 +1346,71 @@ export class Game {
       optsOff: !!this.stTile && (this.stTile === 'box') !== (step === 'box'),
       step: { ...STEPS[step], of: 4, done: step === 'table' ? 0 : step === 'box' ? 1 : step === 'lid' ? 2 : 3 },
       extra: this.stationExtra(step, bowOn),
+      probes: this.probeOptions(step),
       onTile: (id) => this.stationTile(id), onOption: (x) => this.stationOption(x),
+      onProbe: (x) => this.stationProbe(x),
     });
   }
+
+  /** Optionale Proben-Leiste: nur bei offenem Karton (vor dem Deckel), oder als Bestätigung danach. */
+  probeOptions(step) {
+    const lvl = progressInfo().level;
+    if (!luxVisible(lvl) && !this.packSample) return null;
+    if (step !== 'lid' && step !== 'packed') return null;
+    if (step === 'packed') {
+      if (!this.packSample) return null;
+      const s = this.packSample;
+      return [{ kind: 'lux', item: s, id: s.key, name: s.name, thumb: luxuryThumb(s, 96, 154),
+        locked: false, sub: 'beiliegen', sel: true, done: true }];
+    }
+    return LUXURY_SOAPS.map((s) => ({
+      kind: 'lux', item: s, id: s.key, name: s.name, thumb: luxuryThumb(s, 96, 154),
+      locked: !s.unlocked, cost: s.cost, sampleCost: s.sampleCost,
+      minLevel: s.minLevel, gated: !s.unlocked && !luxBuyable(s, lvl),
+      sub: s.unlocked ? `−${s.sampleCost}` : (luxBuyable(s, lvl) ? `${s.cost}` : `Stufe ${s.minLevel}`),
+      sel: !!(this.packSample && this.packSample.key === s.key),
+    }));
+  }
+
+  stationProbe(x) {
+    if (!x || !this.stIdle()) return;
+    if (this.stStep === 'packed') return; // nach dem Deckel nicht mehr wechseln
+    if (this.stStep !== 'lid') { this.ui.popup('Erst die Seifen einpacken'); return; }
+    const s = x.item;
+    if (x.locked) {
+      if (x.gated) {
+        this.ui.openUnlock(x, this.coins, () => false, { line: `Ab Stufe ${x.minLevel} kaufbar.`, verb: `Ab Stufe ${x.minLevel}` });
+        return;
+      }
+      this.ui.openUnlock(x, this.coins, () => this.buy(x.cost, LUX_SAVE_PREFIX + s.key, () => {
+        s.unlocked = true;
+        setTimeout(() => this.stationProbe({ ...x, locked: false, item: s }), 50);
+      }), { line: 'Luxusseife für Proben und teure Anteile.', verb: 'Freischalten' });
+      return;
+    }
+    if (this.packSample && this.packSample.key === s.key) {
+      this.coins += s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
+      this.packSample = null;
+      if (this.luxPack) this.luxPack.clear();
+      this.ui.popup(`${s.name}-Probe zurück`);
+      this.stationUI();
+      return;
+    }
+    if (this.packSample) {
+      this.ui.popup('Eine Probe reicht – zuerst die andere zurücknehmen');
+      return;
+    }
+    if (this.coins < s.sampleCost) { sndBuzz(); this.ui.popup('Nicht genug Münzen'); return; }
+    this.coins -= s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
+    this.packSample = s;
+    this.stBusy = true;
+    const origin = TABLE_SPOT.pkg;
+    this.luxPack.play(s, origin, () => { this.stBusy = false; this.stationUI(); });
+    this.ui.popup(`Probe ${s.name} · −${s.sampleCost} 🪙`);
+    haptic(12);
+    this.stationUI();
+  }
+
 
   stationTile(id) {
     if (!this.stIdle()) return;
@@ -1392,6 +1496,7 @@ export class Game {
     this.state = 'packing';
     this.animLid(1, () => {
       for (const f of this.stSoaps) f.mesh.visible = false;
+      if (this.luxPack) this.luxPack.group.visible = false;
       this.stStep = 'packed'; this.state = 'packed'; this.stTile = 'bow'; this.stOptsOpen = false;
       this.stationUI();
     });
@@ -1855,6 +1960,11 @@ export class Game {
     if (!giftOpen && this.stTile === 'bow' && step === 'packed') {
       bits.push(bowOn ? 'Schleife dran (+½ Stern)' : 'Schleife = +½ Stern (freiwillig)');
     }
+    if (step === 'lid' && luxVisible(progressInfo().level)) {
+      bits.push(this.packSample ? `Probe: ${this.packSample.name}` : 'Probe ist freiwillig');
+    } else if (step === 'packed' && this.packSample) {
+      bits.push(`Probe ${this.packSample.name} liegt bei`);
+    }
     return bits.join(' · ');
   }
 
@@ -1871,6 +1981,7 @@ export class Game {
     _a.copy(TABLE_SPOT.pkg); _a.x += sw.dx / window.innerWidth * 3.2;
     this.packages.setClosed(this.pkgSlot, _a, -sw.dx / window.innerWidth * 0.3, 1);
     this.pkgShadow(this.pkgSlot, _a.x, _a.z);
+    if (this.luxPack) this.luxPack.setOrigin(_a);
   }
   swipeEnd(e, cancel) {
     const sw = this.swipe;
@@ -1929,6 +2040,12 @@ export class Game {
       const rushBonus = rushOk ? Math.round(12 + earned * 0.15) : 0;
       if (fTip) rated.rows.push({ label: 'Stammkunde', value: `+${fTip} 🪙`, cls: 'good' });
       if (rushBonus) rated.rows.push({ label: 'Eil-Bonus', value: `+${rushBonus} 🪙`, cls: 'good' });
+      if (o && this.packSample) {
+        recordSample(o.customer, this.packSample.key);
+        rated.rows.push({ label: `Probe ${this.packSample.name}`, value: 'Kunde merkt sie sich', cls: 'good' });
+      }
+      if (o && o.lux && o.lux.soap) rememberLastLux(o.customer, o.lux.soap.key);
+      else if (o) rememberLastLux(o.customer, null);
       const friend = o ? awardFriendship({ customer: o.customer, order: o, pack: this.pkgType, bow, stars: avg }) : null;
       if (friend && friend.hearts > friend.prevHearts) {
         rated.rows.push({ label: 'Freundschaft', value: `${friend.hearts} von 5 Herzen`, cls: 'good' });
@@ -1968,6 +2085,7 @@ export class Game {
         }
         if (this.pendingLevelUp && this.pendingLevelUp.leveled) {
           this.pendingLevelUp.newPacks = packagesUnlockedBetween(this.pendingLevelUp.from, this.pendingLevelUp.to);
+          this.pendingLevelUp.newLux = luxuryUnlockedBetween(this.pendingLevelUp.from, this.pendingLevelUp.to);
         } else this.pendingLevelUp = null;
         // SS-18/27: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken, mit Aufschlüsselung
         if (fs.length) this.ui.showRating({
@@ -1990,6 +2108,7 @@ export class Game {
       // Schale bleibt unsichtbar hinter der Bewertung (kommt in toShelf wieder, wenn die Küche aufgeht)
       this.bowl.visible = false; this.bowlShadow.visible = false;
       this.bowl.scale.set(1, 1, 1); this.bowl.position.y = 0; this.bowlShadow.scale.set(1, 1, 1);
+      this.packSample = null; if (this.luxPack) this.luxPack.clear();
       this.packages.reset();
       document.body.classList.remove('table-mode');
       this.inStation = false; this.lidK = 0; this.stStep = null;
@@ -2040,6 +2159,28 @@ export class Game {
         if (window.__menu && window.__menu.refresh) window.__menu.refresh();
       }),
       { line: `Ab Stufe ${lvl} kostenlos – oder jetzt mit Münzen.`, verb: 'Freischalten' },
+    );
+  }
+
+  offerLux(soap) {
+    if (!soap || soap.unlocked) return;
+    const lvl = progressInfo().level;
+    if (!luxBuyable(soap, lvl)) {
+      this.ui.openUnlock({ name: soap.name, thumb: luxuryThumb(soap, 96, 154), cost: soap.cost, bonus: 0 },
+        this.coins, () => false, { line: `Ab Stufe ${soap.minLevel} kaufbar.`, verb: `Ab Stufe ${soap.minLevel}` });
+      return;
+    }
+    this.ui.openUnlock(
+      { name: soap.name, thumb: luxuryThumb(soap, 96, 154), cost: soap.cost, bonus: 0 },
+      this.coins,
+      () => this.buy(soap.cost, LUX_SAVE_PREFIX + soap.key, () => {
+        soap.unlocked = true;
+        this.ui.popup(`${soap.name} freigeschaltet`);
+        const apo = window.__apothecary;
+        if (apo && apo.refresh) apo.refresh();
+        if (window.__menu && window.__menu.refresh) window.__menu.refresh();
+      }),
+      { line: 'Für Proben im Paket und teure Anteile in späteren Aufträgen.', verb: 'Freischalten' },
     );
   }
 
@@ -2122,6 +2263,7 @@ export class Game {
       this.deco.moveHand(_dragPos, time);
     }
     this.deco.update(dt);
+    if (this.luxPack) this.luxPack.update(dt);
     let pb = -1;
     if (this.state === 'pickPkg') pb = 0;   // Standard-Päckchen hüpft
     this.packages.update(time, pb);

@@ -80,6 +80,7 @@ export function createUI() {
       const kind = order.kind && KIND_META[order.kind];
       el.orderText.innerHTML = `<span class="avatar">${rich(order.customer[0])}</span><b>${rich(order.customer)}</b>`
         + (kind ? `<span class="st-kind">${rich(kind.short)}</span>` : '')
+        + (order.lux ? `<span class="lux-badge">${rich(order.lux.badge || ('mit ' + order.lux.soap.name + 'anteil'))}</span>` : '')
         + (order.kind === 'rush' ? '<span class="rush-t"></span>' : '')
         + ` wünscht sich`
         + (n > 1 ? ` <span class="seq">Seife ${order.cur + 1}<small>/${n}</small></span>` : '');
@@ -117,6 +118,7 @@ export function createUI() {
         const need = order.additive;
         h += `<div class="mx-add">${ICON.drop}${need ? rich((adds.includes(need) ? '✔ ' : '') + need.name + (adds.includes(need) ? '' : ' gewünscht')) : ''}${rich(adds.filter((a) => a !== need).map((a) => (need ? ' · ' : '') + a.name).join(need ? '' : ' · '))}</div>`;
       }
+      if (order.lux) h += `<div class="mx-lux">${rich(order.lux.badge)} · +${order.lux.pay} 🪙</div>`;
       if (opts.perfect) h += '<div class="mx-cheer" aria-live="polite">Perfekt!</div>';
       el.orderProgress.innerHTML = h;
       this.layoutOrder();
@@ -297,7 +299,8 @@ export function createUI() {
         return `<div class="note-item">${items.length > 1 ? `<div class="note-k">Seife ${k + 1}</div>` : ''}<div class="note-item-in"><div class="note-pie" style="background:conic-gradient(${pie})"></div><div class="note-mix">`
           + it.mix.map((m) => `<div class="note-row"><i class="sw" style="background:${soapCss(m.soap)}"></i><span class="nr-name">${rich(m.soap.name)}</span><b>${m.pct} %</b></div>`).join('')
           + (it.shape ? `<div class="note-row shape"><img class="sh-ic" src="${shapeIconURL(it.shape.id, 64)}" alt=""><span class="nr-name">Form</span><b>${rich(it.shape.name)}</b></div>` : '')
-          + (it.additive ? `<div class="note-row add">${ICON.drop}mit ${rich(it.additive.name)}</div>` : '') + '</div></div></div>';
+          + (it.additive ? `<div class="note-row add">${ICON.drop}mit ${rich(it.additive.name)}</div>` : '')
+          + (it.lux ? `<div class="note-row lux">${rich(it.lux.badge)} · +${it.lux.pay} 🪙</div>` : '') + '</div></div></div>';
       };
       $('note-soaps').classList.toggle('multi', items.length > 1);
       $('note-soaps').innerHTML = items.map(block).join('')
@@ -364,20 +367,25 @@ export function createUI() {
       }
       const names = (d.newSorts || []).filter(Boolean);
       const packs = (d.newPacks || []).filter(Boolean);
+      const luxes = (d.newLux || []).filter(Boolean);
       $('lu-banner').textContent = d.to >= 17 ? 'Höchste Stufe!' : 'Neue Stufe!';
       $('lu-level').textContent = `Stufe ${d.to}`;
       const bits = [];
       if (names.length) bits.push(names.length === 1 ? 'Neue Sorte' : 'Neue Sorten');
       if (packs.length) bits.push(packs.length === 1 ? 'neue Verpackung kaufbar' : 'neue Verpackungen kaufbar');
+      if (luxes.length) bits.push(luxes.length === 1 ? 'neue Luxusseife kaufbar' : 'neue Luxusseifen kaufbar');
       $('lu-lead').textContent = bits.length
         ? (bits.join(' und ')[0].toUpperCase() + bits.join(' und ').slice(1) + ':')
         : (d.to >= 17 ? 'Alle Stufen-Sorten sind frei.' : 'Alle neuen Sorten hattest du schon.');
       const packRows = packs.map((s, i) =>
         `<div class="lu-sort lu-pack" style="--d:${(0.12 + (names.length + i) * 0.1).toFixed(2)}s"><i class="lu-sw lu-pkg"></i><b>${s.name}</b><small>jetzt kaufbar</small></div>`
       );
+      const luxRows = luxes.map((s, i) =>
+        `<div class="lu-sort lu-lux" style="--d:${(0.12 + (names.length + packs.length + i) * 0.1).toFixed(2)}s"><i class="lu-sw" style="background:${s.swatch || '#e8c65a'}"></i><b>${s.name}</b><small>jetzt kaufbar</small></div>`
+      );
       $('lu-sorts').innerHTML = names.map((s, i) =>
         `<div class="lu-sort" style="--d:${(0.12 + i * 0.1).toFixed(2)}s"><i class="lu-sw" style="background:${s.swatch || s.base}"></i><b>${s.name}</b></div>`
-      ).join('') + packRows.join('');
+      ).join('') + packRows.join('') + luxRows.join('');
       const close = () => {
         clearTimeout(this._luT);
         $('lu-ok').onclick = null; root.onclick = null;
@@ -414,6 +422,7 @@ export function createUI() {
         + `<div class="st-pay">${ICON.coin}<b>${d.pay}</b></div></div>`
         + (d.extra ? `<div class="st-extra">${ICON.star}${rich(d.extra)}</div>` : '')
         + (d.options.length ? `<div class="st-opts scroll-x${d.optsOff ? ' off' : ''}" role="listbox">${opts}</div>` : '')
+        + (d.probes && d.probes.length ? `<div class="st-probe" role="listbox">${d.probes.map((o, k) => `<button type="button" class="sp${o.sel ? ' sel' : ''}${o.locked ? ' locked' : ''}${o.gated ? ' gated' : ''}${o.done ? ' done' : ''}" data-p="${k}"><img src="${o.thumb}" alt=""><b>${rich(o.name)}</b><small>${o.locked && !o.gated ? ICON.lock : ''}${o.sub}${!o.locked && !o.done ? ICON.coin : ''}</small></button>`).join('')}</div>` : '')
         + `<div class="st-tiles">${TILES.map(([id, name]) => `<button class="st-tile t-${id}${d.tile === id ? ' sel' : ''}${d.enabled && !d.enabled[id] ? ' off' : ''}" data-t="${id}">${TILE_ICON[id]}<b>${name}</b></button>`).join('')}</div>`
         + (d.step ? `<${d.step.onClick ? 'button' : 'div'} class="st-step${d.step.onClick ? ' btn' : ''}"><span class="st-dots">${Array.from({ length: d.step.of }, (_, k) => `<i class="${k < d.step.done ? 'done' : k === d.step.n - 1 ? 'now' : ''}"></i>`).join('')}</span>${ICON[d.step.icon] || ''}<b>${rich(d.step.text)}</b></${d.step.onClick ? 'button' : 'div'}>` : '');
       const card = root.querySelector('.st-strip'); if (card) root.style.setProperty('--st-card-h', `${card.offsetHeight}px`);
@@ -427,6 +436,13 @@ export function createUI() {
         row.addEventListener('scroll', () => { if (Math.abs(row.scrollLeft - touch.left) > 6) touch.moved = true; }, { passive: true });
       }
       for (const b of root.querySelectorAll('.so')) b.onclick = () => { if (touch.moved) return; d.onOption(d.options[+b.dataset.k]); };
+      const prow = root.querySelector('.st-probe');
+      if (prow) {
+        prow.addEventListener('pointerdown', (e) => { touch.x = e.clientX; touch.y = e.clientY; touch.left = prow.scrollLeft; touch.moved = false; }, { passive: true });
+        prow.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - touch.x) > 10 || Math.abs(e.clientY - touch.y) > 10) touch.moved = true; }, { passive: true });
+        prow.addEventListener('scroll', () => { if (Math.abs(prow.scrollLeft - touch.left) > 6) touch.moved = true; }, { passive: true });
+      }
+      for (const b of root.querySelectorAll('.sp')) b.onclick = () => { if (touch.moved) return; d.onProbe && d.onProbe(d.probes[+b.dataset.p]); };
       const stp = root.querySelector('button.st-step'); if (stp) stp.onclick = d.step.onClick;
       const sel = root.querySelector('.so.sel');
       if (sel && d.scroll) sel.scrollIntoView({ inline: 'center', block: 'nearest' });

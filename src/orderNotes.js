@@ -199,7 +199,23 @@ export class OrderNotes {
     // kleines Ornament
     g.strokeStyle = 'rgba(184,149,93,0.8)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(cx - 44, 98); g.lineTo(cx - 8, 98); g.moveTo(cx + 8, 98); g.lineTo(cx + 44, 98); g.stroke();
-    g.fillStyle = '#b8955d'; g.beginPath(); g.moveTo(cx, 93); g.lineTo(cx + 4, 98); g.lineTo(cx, 103); g.lineTo(cx - 4, 98); g.closePath(); g.fill();
+    const lux = (o.items && (o.items.find((it) => it.lux) || {}).lux) || o.lux;
+    if (lux) {
+      const label = `${lux.badge || 'Luxusanteil'}${lux.pay ? ' · +' + lux.pay : ''}`;
+      g.font = `700 13px ${SANS}`;
+      const tw = g.measureText(label).width;
+      const bw = Math.min(w - 28, tw + 18), bh = 18, bx = (w - bw) / 2, by = 90;
+      const grd = g.createLinearGradient(bx, by, bx, by + bh);
+      grd.addColorStop(0, '#fff4c8'); grd.addColorStop(1, '#e0b44a');
+      g.fillStyle = grd;
+      g.beginPath(); g.roundRect(bx, by, bw, bh, 10); g.fill();
+      g.strokeStyle = 'rgba(57,41,32,0.8)'; g.lineWidth = 1.4; g.stroke();
+      g.fillStyle = '#392920'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(label, cx, by + bh / 2 + 0.5, bw - 8);
+      g.textBaseline = 'alphabetic';
+    } else {
+      g.fillStyle = '#b8955d'; g.beginPath(); g.moveTo(cx, 93); g.lineTo(cx + 4, 98); g.lineTo(cx, 103); g.lineTo(cx - 4, 98); g.closePath(); g.fill();
+    }
     const bar = (items, bx, by, bw, bh) => {
       let acc = 0;
       g.save(); g.beginPath(); g.roundRect(bx, by, bw, bh, bh / 2); g.clip();
@@ -229,22 +245,36 @@ export class OrderNotes {
       // Mischung: schlanker, abgerundeter Balken
       bar(o.mix, 26, 116, w - 52, 18);
       // Zeilen: Farbpunkt, Name, Prozent rechtsbündig
+      // 4 Sorten + Form + Zusatz würden sonst in die Münze laufen (h ist nur ~301)
+      const nMix = o.mix.length;
+      const extras = (o.shape ? 1 : 0) + (o.additive ? 1 : 0);
+      const tight = nMix + extras >= 5;
+      const row = tight ? 17 : 25;
+      const fs = tight ? 15.5 : 18;
       o.mix.forEach((m, k) => {
-        const y = 156 + k * 25;
-        g.fillStyle = soapRgb(m.soap); g.beginPath(); g.arc(34, y - 6, 6.5, 0, 6.283); g.fill();
+        const y = 156 + k * row;
+        g.fillStyle = soapRgb(m.soap); g.beginPath(); g.arc(34, y - 6, tight ? 5.5 : 6.5, 0, 6.283); g.fill();
         g.strokeStyle = 'rgba(60,40,20,0.25)'; g.lineWidth = 1; g.stroke();
-        g.textAlign = 'left'; g.fillStyle = '#4a3628'; g.font = `500 18px ${SANS}`; g.fillText(m.soap.name, 50, y, 140);
-        g.textAlign = 'right'; g.fillStyle = '#392920'; g.font = `600 18px ${SANS}`; g.fillText(`${m.pct} %`, w - 26, y);
+        g.textAlign = 'left'; g.fillStyle = '#4a3628'; g.font = `500 ${fs}px ${SANS}`; g.fillText(m.soap.name, 50, y, 140);
+        g.textAlign = 'right'; g.fillStyle = '#392920'; g.font = `600 ${fs}px ${SANS}`; g.fillText(`${m.pct} %`, w - 26, y);
       });
       // Seifenform: Symbol + Name als eigene Zeile
-      const fy = 156 + o.mix.length * 25;
+      const fy = 156 + nMix * row;
       if (o.shape) {
-        drawShapeIcon(g, o.shape.id, 34, fy - 6, 19, '#e3cba9', 'rgba(90,60,30,0.6)');
-        g.textAlign = 'left'; g.fillStyle = '#4a3628'; g.font = `500 18px ${SANS}`; g.fillText('Form', 50, fy, 90);
-        g.textAlign = 'right'; g.fillStyle = '#392920'; g.font = `600 18px ${SANS}`; g.fillText(o.shape.name, w - 26, fy, 150);
+        drawShapeIcon(g, o.shape.id, 34, fy - 6, tight ? 16 : 19, '#e3cba9', 'rgba(90,60,30,0.6)');
+        g.textAlign = 'left'; g.fillStyle = '#4a3628'; g.font = `500 ${fs}px ${SANS}`; g.fillText('Form', 50, fy, 90);
+        g.textAlign = 'right'; g.fillStyle = '#392920'; g.font = `600 ${fs}px ${SANS}`; g.fillText(o.shape.name, w - 26, fy, 150);
       }
-      const yy = fy - 2 + (o.shape ? 25 : 0);
-      if (o.additive) { g.textAlign = 'center'; g.fillStyle = '#8a6a3e'; g.font = `italic 400 18px ${SERIF}`; g.fillText(`mit ${o.additive.name}`, cx, yy, w - 40); }
+      const yy = fy - 2 + (o.shape ? row : 0);
+      if (o.additive) { g.textAlign = 'center'; g.fillStyle = '#8a6a3e'; g.font = `italic 400 ${tight ? 15 : 18}px ${SERIF}`; g.fillText(`mit ${o.additive.name}`, cx, yy, w - 40); }
+      // Zusatzzeile nur, wenn sie über der Trennlinie zur Münze bleibt; Badge + Aufpreis stehen schon im Kopf
+      if (lux) {
+        const ly = yy + (o.additive ? (tight ? 16 : 22) : 0);
+        if (ly <= h - 70) {
+          g.textAlign = 'center'; g.fillStyle = '#8a6a1e'; g.font = `italic 600 ${tight ? 15 : 17}px ${SERIF}`;
+          g.fillText(`${lux.badge}${lux.pay ? ' · +' + lux.pay : ''}`, cx, ly, w - 40);
+        }
+      }
     }
     // Trennlinie + Belohnung (Goldmünze)
     g.strokeStyle = 'rgba(184,149,93,0.45)'; g.lineWidth = 1; g.beginPath(); g.moveTo(30, h - 55); g.lineTo(w - 30, h - 55); g.stroke();

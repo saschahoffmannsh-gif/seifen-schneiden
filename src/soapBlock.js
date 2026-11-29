@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { BLOCK, CUBE, BLOCK_BASE_Y, SLICES, SLICE_DEPTH } from './config.js';
 import { lookColor, hasMotif, lookRough } from './soapLooks.js';
+import { isLuxury } from './luxury.js';
+import { luxMetal } from './luxuryLooks.js';
 
 const _m = new THREE.Matrix4();
 const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -75,6 +77,7 @@ export class SoapBlock {
     // Glanz je Sorte (Honig glänzt, Aktivkohle matt); Motiv-Seifen ohne Prägung (das Motiv ist die Vorderseite)
     const mat = this.mesh.material;
     mat.roughness = lookRough(soap);
+    mat.metalness = isLuxury(soap) ? luxMetal(soap) : 0;
     if (mat.userData.uniforms) mat.userData.uniforms.uReliefOn.value = hasMotif(soap) ? 0 : 1;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;

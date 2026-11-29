@@ -185,4 +185,36 @@ Normale Aufträge (ohne Großauftrag), nach Spielerstufe. Der Lernauftrag bleibt
 
 4 Seifen gibt es nur als Großauftrag (ab Stufe 10, erst ab Stufe 14 mit 55 % Wahrscheinlichkeit 4 statt 3). Ab Stufe 5 hängt, falls nötig, mindestens ein Zwei-Seifen-Zettel am Brett; eine 3 wird nie erzwungen.
 
+## SS-33 – Luxusproben als Paketbeilage
 
+Sieben besondere Seifen (Aloe Vera, Gold, Perle, Seide, Rosengold, Platin, Diamantstaub) mit eigenem hochaufgelöstem Look (schimmernde Partikel, Metallglanz, kein Pixelatlas). Sie gehören nicht in den 12×5-Schrank der 60 normalen Sorten, sondern in eine kompakte **Luxus-Leiste** im Seifenregal und – optional – in die Geschenktheke.
+
+Freischalten: ab der angegebenen Stufe im Laden mit Münzen kaufbar (einmalig). Danach stehen sie für Aufträge mit diesem Anteil bereit, und man kann sie als Probe beilegen. Die Stufenfeier nennt neu kaufbare Luxusseifen.
+
+### Probe beim Packen
+
+Wenn die Seifen im Karton liegen und der Deckel noch offen ist, erscheint eine schmale Proben-Leiste (nur wenn Stufe ≥ 5 oder schon etwas freigeschaltet ist). Eine Probe ist freiwillig wie die Schleife, nie Pflicht, und es passt nur eine je Paket. Antippen kostet Münzen, ein Mini-Stück wird zerschnitten, ein paar Würfel fallen in die Schachtel. Nochmal antippen nimmt die Probe zurück (Münzen zurück) – nach dem Deckel nicht mehr. Das Dock bleibt auf 360 px nutzbar (horizontales Scrollen).
+
+### Wirkung
+
+Die Probe merkt sich genau dieser Stammkunde. Spätere Aufträge dieses Kunden können dann einen sichtbaren Luxus-Anteil enthalten („mit Goldanteil“ auf Karte, Zettel und Küchenzettel) und zahlen deutlich mehr. Ohne Probe an diesen Kunden kommt der Anteil nicht. Höchstens ein Luxus-Anteil je Auftrag, typisch 10 % (eine Scheibe), selten 20 % ab 3 Herzen.
+
+### Balance
+
+| Sorte | Kaufbar ab | Kaufpreis | Probe | Aufpreis 10 % | Aufpreis 20 % |
+| --- | --- | --- | --- | --- | --- |
+| Aloe Vera | 5 | 80 | 12 | +28 | +45 |
+| Gold | 6 | 120 | 18 | +40 | +64 |
+| Perle | 7 | 140 | 20 | +44 | +70 |
+| Seide | 8 | 160 | 22 | +48 | +77 |
+| Rosengold | 9 | 200 | 26 | +56 | +90 |
+| Platin | 11 | 260 | 30 | +64 | +102 |
+| Diamantstaub | 13 | 340 | 36 | +80 | +128 |
+
+Chance, dass genau dieser Kunde den Anteil bestellt (plus 3 % je Herz, höchstens 72 %; halbiert, wenn der letzte Auftrag schon denselben Anteil hatte):
+
+- 1 Probe: 28 %
+- 2 Proben: 42 %
+- 3 oder mehr: 52 %
+
+Beispiel Gold: 18 Münzen für die Probe, erwarteter Aufpreis beim nächsten Auftrag dieses Kunden etwa 11 (ohne Herzen) bis 17 (zwei Proben). Es zahlt sich über wiederkehrende Stammkunden aus, nicht beim ersten Mal – eine echte Entscheidung. Der Anteil muss in der Mischung sitzen (wie jede andere Sorte); fehlt er, sinkt die Genauigkeit wie sonst auch. XP-Formel unverändert.

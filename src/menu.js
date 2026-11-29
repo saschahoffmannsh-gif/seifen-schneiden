@@ -24,6 +24,7 @@ import { patienceTiming } from './challenge.js';
 import { soapCss } from './cabinet.js';
 import { mountApothecary } from './apothecary.js';
 import { shapeIconURL, DEFAULT_SHAPE } from './shapes.js';
+import { LUXURY_SOAPS, samplesOf } from './luxury.js';
 // Kunden-Porträts (4×4-Blatt, generiert): Name -> Zelle
 const CARD_COLORS = ['c-mint', 'c-sun', 'c-lilac', 'c-peach', 'c-sky'];
 const KIND_ICON = { gift: 'gift', rush: 'bolt', bulk: 'crate' };
@@ -61,7 +62,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     $('start-new').style.display = prog && !started ? '' : 'none';
     const p = $('st-progress');
     if (prog || started) {
-      const n = PACKAGE_TYPES.filter((t) => t.unlocked).length + DECO_ITEMS.filter((t) => t.unlocked).length + ADDITIVES.filter((t) => t.unlocked).length + SOAP_SHAPES.filter((t) => t.unlocked).length;
+      const n = PACKAGE_TYPES.filter((t) => t.unlocked).length + DECO_ITEMS.filter((t) => t.unlocked).length + ADDITIVES.filter((t) => t.unlocked).length + SOAP_SHAPES.filter((t) => t.unlocked).length + LUXURY_SOAPS.filter((t) => t.unlocked).length;
       p.innerHTML = `<span class="chip">${ICON.coin}<b>${getCoins()}</b></span><span class="chip-sep"></span><span class="chip">${ICON.sparkle}<b>${n}</b>&nbsp;freigeschaltet</span>`;
       p.style.display = '';
     } else p.style.display = 'none';
@@ -179,7 +180,11 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     homeT = setTimeout(() => { if (start.classList.contains('home')) scene3d.stop(); }, 700);
   }
   apo = mountApothecary($('shelf-canvas'), () => rooms && rooms.shelfContents ? rooms.shelfContents() : null, {
-    onLocked: (soap) => { if (rooms && rooms.offerSort) rooms.offerSort(soap); },
+    onLocked: (soap) => {
+      if (soap && soap.lux && rooms && rooms.offerLux) rooms.offerLux(soap);
+      else if (rooms && rooms.offerSort) rooms.offerSort(soap);
+    },
+    onLuxLocked: (soap) => { if (rooms && rooms.offerLux) rooms.offerLux(soap); },
     // alle gesuchten Seifen gewählt -> Stücke nehmen und direkt in die Küche (Ausnahme vom Rückweg ins Menü)
     onPicked: () => {
       if (!rooms || !rooms.takeSoaps()) return;
@@ -260,8 +265,10 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       const ext = [];
       if (it.shape && it.shape !== DEFAULT_SHAPE) ext.push(`<span><img src="${shapeIconURL(it.shape.id, 48)}" alt="">${rich(it.shape.name)}</span>`);
       if (it.additive) ext.push(`<span>${ICON.drop}${rich(it.additive.name)}</span>`);
+      const lux = it.lux;
       return `<div class="oc-slot"><div class="bowl"><i>${bowlMix(it.mix)}</i></div>`
         + `<div class="oc-mix">${it.mix.map((m) => `<span><i style="background:${soapCss(m.soap)}"></i>${rich(m.soap.name)} <b>${m.pct}&nbsp;%</b></span>`).join('')}</div>`
+        + (lux ? `<div class="oc-lux">${rich(lux.badge)} · +${lux.pay} 🪙</div>` : '')
         + (ext.length ? `<div class="oc-ext">${ext.join('')}</div>` : '')
         + `<div class="oc-chip"><i class="bar"></i>${items.length > 1 ? `Seife ${k + 1}` : '1 Seife'}</div></div>`;
     }).join('');
@@ -398,6 +405,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       ['Dekoration', ICON.leaf, DECO_ITEMS, 'honey'],
       ['Zusätze', ICON.drop, ADDITIVES, 'mint'],
       ['Seifenformen', ICON.heart, SOAP_SHAPES, 'rose'],
+      ['Luxusseifen', ICON.sparkle, LUXURY_SOAPS, 'honey'],
     ];
     const pr = progressInfo();
     $('col-rows').innerHTML = rows.map(([name, ic, list, c]) => {
@@ -480,6 +488,11 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       + `<div class="bk-meta">${c.orders || 0} ${c.orders === 1 ? 'Auftrag' : 'Aufträge'}</div></div></div>`
       + `<p class="bp-blurb">${rich(c.blurb)}</p>`
       + `<div class="bp-prefs">${c.hints.map((h) => `<span>${rich(h)}</span>`).join('')}</div>`;
+    const sm = samplesOf(c.name);
+    const tried = LUXURY_SOAPS.filter((s) => (sm[s.key] || 0) > 0);
+    if (tried.length) {
+      pr.innerHTML += `<div class="bp-prefs bp-lux">${tried.map((s) => `<span>Probe ${rich(s.name)} ×${sm[s.key]}</span>`).join('')}</div>`;
+    }
     const close = pr.querySelector('.bp-close');
     close.innerHTML = ICON.close;
     close.onclick = () => { pr.hidden = true; pr.innerHTML = ''; };
