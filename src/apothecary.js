@@ -1,12 +1,14 @@
 // Gemaltes Seifenregal (SS-20): 2D-Panorama, Schrank fest in der Welt,
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
 import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
+import { isSortUnlocked, sortPrice, sortLevel } from './progress.js';
 import { sndDrawer, sndWood, haptic } from './audio.js';
 import cabinetUrl from './assets/shelf/cabinet-12col.webp';
 import cabinetMeta from './assets/shelf/cabinet-12col.json';
 
 const soapUrlByKey = import.meta.glob('./assets/shelf/soap-*.webp', { eager: true, import: 'default' });
 const soapUrl = (key) => soapUrlByKey[`./assets/shelf/soap-${key}.webp`];
+export const soapSpriteUrl = soapUrl;
 
 const COLS = cabinetMeta.cols, ROWS = cabinetMeta.rows;
 const CELLS = cabinetMeta.cells;
@@ -90,6 +92,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
   let seen = new Map(), pops = [], isVorrat = false;
   // Auswahl-Modus (SS-21 Ablauf): mit aktiver Bestellung tippt man die gesuchten Seifen an
   let pick = null, chosen = new Set(), completing = 0, wrong = new Map(), flashT = 0, downX = 0, downY = 0, downT = 0, moved = 0;
+  const reveals = new Map(); // id -> startTime
   const hintSpan = () => document.querySelector('#shelf-hint span');
 
   function layout() {
@@ -183,10 +186,10 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     pills = [];
     for (const p of placed) {
       const el = document.createElement('div');
-      el.className = 'shelf-pill';
+      el.className = 'shelf-pill' + (isSortUnlocked(p.soap.key) ? '' : ' locked');
       el.textContent = p.soap.name;
       labelsEl.appendChild(el);
-      pills.push({ el, cell: p.cell, id: p.soap.id });
+      pills.push({ el, cell: p.cell, id: p.soap.id, key: p.soap.key });
     }
     syncLabels();
   }
@@ -201,10 +204,14 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     }
     if (pick) for (const pl of pills) { pl.el.classList.toggle('need', pick.need.has(pl.id)); pl.el.classList.toggle('sel', chosen.has(pl.id)); }
     else for (const pl of pills) pl.el.classList.remove('need', 'sel');
+    for (const pl of pills) pl.el.classList.toggle('locked', !isSortUnlocked(pl.key));
     const now = performance.now();
     pops = pops.filter((q) => { if (now > q.until) { q.el.remove(); return false; } return true; });
     for (const q of pops) {
-      const x = q.cell.cx * scale - camX, y = bandY + q.cell.openTop * scale + 18;
+      const x = q.cell.cx * scale - camX;
+      const y = q.kind === 'unlock'
+        ? bandY + ((q.cell.openTop + q.cell.floorY) / 2) * scale
+        : bandY + q.cell.openTop * scale + 18;
       q.el.style.transform = `translate(${x}px, ${y}px)`;
     }
   }
@@ -228,9 +235,16 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
   }
 
   function onTap(px, py) {
-    if (!pick || completing) return;
+    if (completing) return;
     const p = cellAt(px, py);
     if (!p) return;
+    if (!isSortUnlocked(p.soap.key)) {
+      if (hooks.onLocked) hooks.onLocked(p.soap);
+      else sndWood(0, 0.45);
+      haptic(8);
+      return;
+    }
+    if (!pick) return;
     const id = p.soap.id;
     if (pick.need.has(id)) {
       if (chosen.has(id)) { chosen.delete(id); sndWood(0, 0.5); haptic(6); updatePickHint(); return; }
@@ -248,6 +262,76 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       updatePickHint('Die brauchst du nicht');
       clearTimeout(flashT); flashT = setTimeout(() => updatePickHint(), 1500);
     }
+  }
+
+  function drawLock(c, x, y, s) {
+    c.save();
+    c.translate(x, y);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    // Bügel klar über dem Körper, damit es nicht wie eine Tasche wirkt
+    const bowR = s * 0.26, bowY = -s * 0.06;
+    c.strokeStyle = '#3c2246';
+    c.lineWidth = Math.max(3.2, s * 0.16);
+    c.beginPath(); c.arc(0, bowY, bowR, Math.PI, 0, false); c.stroke();
+    c.strokeStyle = '#f4eaff';
+    c.lineWidth = Math.max(2, s * 0.09);
+    c.beginPath(); c.arc(0, bowY, bowR, Math.PI, 0, false); c.stroke();
+    const bw = s * 0.78, bh = s * 0.58, br = s * 0.13;
+    c.fillStyle = '#6b3fa0';
+    c.strokeStyle = '#3c2246';
+    c.lineWidth = Math.max(2.4, s * 0.1);
+    c.beginPath(); c.roundRect(-bw / 2, s * 0.02, bw, bh, br); c.fill(); c.stroke();
+    c.fillStyle = '#fff6d8';
+    c.beginPath(); c.arc(0, s * 0.26, s * 0.09, 0, Math.PI * 2); c.fill();
+    c.fillRect(-s * 0.04, s * 0.26, s * 0.08, s * 0.16);
+    c.restore();
+  }
+
+  function drawLockBadge(c, cx, cy, price, level) {
+    const label = String(price);
+    c.save();
+    c.font = '700 11px ui-rounded, system-ui, sans-serif';
+    const tw = c.measureText(label).width;
+    const w = Math.max(36, tw + 22), h = 18;
+    const x = cx - w / 2, y = cy;
+    c.fillStyle = 'rgba(40, 16, 50, 0.72)';
+    c.strokeStyle = '#3c2246'; c.lineWidth = 2;
+    c.beginPath(); c.roundRect(x, y, w, h, 9); c.fill(); c.stroke();
+    // tiny coin
+    c.beginPath(); c.arc(x + 10, y + h / 2, 5, 0, Math.PI * 2);
+    c.fillStyle = '#f6c74b'; c.fill();
+    c.strokeStyle = '#8a5a00'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = '#fff8ee';
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(label, x + 18, y + h / 2 + 0.5);
+    c.restore();
+  }
+
+  function drawReveal(c, cx, cy, w, h, age, t) {
+    const k = Math.max(0, 1 - age / 1.45);
+    if (k <= 0) return;
+    const r = Math.max(w, h) * (0.7 + 0.35 * (1 - k));
+    c.save();
+    const g = c.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+    g.addColorStop(0, `rgba(255, 240, 150, ${0.7 * k})`);
+    g.addColorStop(0.45, `rgba(255, 210, 80, ${0.35 * k})`);
+    g.addColorStop(1, 'rgba(255, 210, 80, 0)');
+    c.fillStyle = g;
+    c.fillRect(cx - r, cy - r, r * 2, r * 2);
+    for (let i = 0; i < 10; i++) {
+      const ang = t * 1.8 + i * 0.7, rad = r * (0.25 + 0.7 * ((i * 0.37 + age) % 1));
+      const sx = cx + Math.cos(ang) * rad, sy = cy + Math.sin(ang) * rad * 0.86;
+      const tw = (0.4 + 0.6 * k) * (4 + (i % 3));
+      c.save();
+      c.translate(sx, sy);
+      c.rotate(ang);
+      c.fillStyle = `rgba(255, 255, 230, ${0.9 * k})`;
+      c.beginPath();
+      c.moveTo(0, -tw); c.lineTo(tw * 0.28, 0); c.lineTo(0, tw); c.lineTo(-tw * 0.28, 0);
+      c.closePath(); c.fill();
+      c.restore();
+    }
+    c.restore();
   }
 
   function drawPickMark(c, cx, cy, w, h, id, t) {
@@ -301,11 +385,30 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
           if (chosen.has(p.soap.id)) sy -= 5;
           drawPickMark(ctx, sx + soapW / 2, sy + soapH / 2, soapW, soapH, p.soap.id, t);
         }
-        ctx.drawImage(img, sx, sy, soapW, soapH);
+        const locked = !isSortUnlocked(p.soap.key);
+        const revAt = reveals.get(p.soap.id);
+        if (locked) {
+          ctx.save();
+          ctx.filter = 'brightness(0.68) saturate(0.7)';
+          ctx.drawImage(img, sx, sy, soapW, soapH);
+          ctx.restore();
+          ctx.fillStyle = 'rgba(40, 16, 50, 0.2)';
+          ctx.fillRect(sx - 2, sy - 2, soapW + 4, soapH + 4);
+          const mx = sx + soapW / 2, my = sy + soapH * 0.38;
+          drawLock(ctx, mx, my - 6, Math.max(22, soapW * 0.38));
+          drawLockBadge(ctx, mx, sy + soapH * 0.72, sortPrice(p.soap.key), sortLevel(p.soap.key));
+        } else {
+          ctx.drawImage(img, sx, sy, soapW, soapH);
+          if (revAt != null) {
+            const age = (performance.now() - revAt) / 1000;
+            if (age < 1.45) drawReveal(ctx, sx + soapW / 2, sy + soapH / 2, soapW, soapH, age, t);
+            else reveals.delete(p.soap.id);
+          }
+        }
         if (pick && chosen.has(p.soap.id)) drawPickBadge(ctx, sx + soapW * 0.92, sy + soapH * 0.05);
       }
-      // subtle gold sparkles around the soap
-      for (const st of p.stars) {
+      // subtle gold sparkles around unlocked soaps
+      if (isSortUnlocked(p.soap.key)) for (const st of p.stars) {
         const sx = (cell.x0 + st.lx * (cell.x1 - cell.x0)) * scale - camX;
         const sy = bandY + (cell.openTop + st.ly * (cell.floorY - cell.openTop)) * scale;
         const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * st.sp + st.ph));
@@ -376,6 +479,41 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     get camMax() { return maxCam; },
     get cabinetX() { return 0; },
     jump(x) { camX = Math.max(0, Math.min(maxCam, +x || 0)); vel = 0; },
+    screenOf(key) {
+      const p = placed.find((x) => x.soap.key === key);
+      if (!p) return null;
+      const cell = p.cell;
+      return {
+        key,
+        x: cell.cx * scale - camX,
+        y: bandY + ((cell.openTop + cell.floorY) / 2) * scale,
+        locked: !isSortUnlocked(key),
+      };
+    },
+    focus(key) {
+      const p = placed.find((x) => x.soap.key === key);
+      if (!p) return null;
+      camX = Math.max(0, Math.min(maxCam, p.cell.cx * scale - viewW / 2));
+      vel = 0;
+      return this.screenOf(key);
+    },
+    tapKey(key) {
+      const s = this.screenOf(key);
+      if (!s) return false;
+      onTap(s.x, s.y);
+      return true;
+    },
+    reveal(key) {
+      const p = placed.find((x) => x.soap.key === key);
+      if (!p) return;
+      reveals.set(p.soap.id, performance.now());
+      const el = document.createElement('div');
+      el.className = 'shelf-pop';
+      el.innerHTML = `<div class="popup sort-new">+ ${p.soap.name}</div>`;
+      if (labelsEl) labelsEl.appendChild(el);
+      pops.push({ el, cell: p.cell, until: performance.now() + 2200, kind: 'unlock' });
+      syncLabels();
+    },
     async start() {
       running = true;
       await loadAssets();

@@ -23,6 +23,8 @@ import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded } from './orde
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
 import { cabinetLayout } from './cabinet.js';
 import { save, applyUnlocks, BAR_SLICES, BAR_PRICE, STOCK_MAX } from './save.js';
+import { grantOrderXp, sortPrice, sortLevel, isSortUnlocked } from './progress.js';
+import { soapSpriteUrl } from './apothecary.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE, giftShapes, shapeGeometry, shapeEmboss, shapeIconURL, insideShape, shapeTopY } from './shapes.js';
 import { PKG_CATS, PACKAGE_TYPES } from './decor.js';
 import { Deco } from './deco.js';
@@ -1683,6 +1685,8 @@ export class Game {
         save.done = save.done + 1;
         const avg = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 0;
         if (stars.length) save.addRating(avg);
+        this.pendingLevelUp = grantOrderXp({ stars: avg || 3, soaps: Math.max(1, fs.length) });
+        if (!this.pendingLevelUp.leveled) this.pendingLevelUp = null;
         // SS-18: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken
         if (stars.length) this.ui.showRating({
           customer: o && o.customer, avg,
@@ -1725,10 +1729,56 @@ export class Game {
   /** Päckchen weggewischt: Münz-Popup kurz zeigen, dann zurück ins Hauptmenü (kein Sprung in die Küche). */
   roomDoneSoon() {
     clearTimeout(this.roomT);
-    // SS-18: Bewertungskarte stehen lassen (Antippen = weiter), dann zurück ins Menü
-    const go = () => { clearTimeout(this.roomT); removeEventListener('pointerdown', go, true); this.ui.showQuality(null); this.onRoomDone && this.onRoomDone(); };
+    // SS-18: Bewertungskarte stehen lassen (Antippen = weiter), dann Menü;
+    // SS-23: bei Stufenaufstieg folgt die Feier über dem Menü.
+    const go = () => {
+      clearTimeout(this.roomT);
+      removeEventListener('pointerdown', go, true);
+      this.ui.showQuality(null);
+      const up = this.pendingLevelUp;
+      this.pendingLevelUp = null;
+      this.onRoomDone && this.onRoomDone();
+      if (up) this.ui.showLevelUp(up);
+    };
     this.roomT = setTimeout(go, this.rateHold || 3600);   // rateHold: Test-Hook (langsame Probes)
     setTimeout(() => addEventListener('pointerdown', go, true), 700);
+  }
+
+  /** Seifensorte im Regal mit Münzen freischalten (Dialog). */
+  offerSort(soap) {
+    if (!soap || isSortUnlocked(soap.key)) return;
+    const cost = sortPrice(soap.key), lvl = sortLevel(soap.key);
+    this.ui.openUnlock(
+      { name: soap.name, thumb: soapSpriteUrl(soap.key), cost, bonus: 0 },
+      this.coins,
+      () => this.buy(cost, 'sort:' + soap.key, () => {
+        this.ui.popup(`${soap.name} freigeschaltet`);
+        const apo = window.__apothecary;
+        if (apo) { apo.refresh(); apo.reveal(soap.key); }
+        if (window.__menu && window.__menu.refresh) window.__menu.refresh();
+      }),
+      { line: `Ab Stufe ${lvl} kostenlos – oder jetzt mit Münzen.`, verb: 'Freischalten' },
+    );
+  }
+
+  /** Test-Hook: Versand-Abschluss (XP, Bewertung, Stufenfeier) ohnes ganze Packen. */
+  debugFinishOrder({ stars = 5, pay = 70, soaps = 1 } = {}) {
+    const avg = Math.max(1, Math.min(5, +stars || 5));
+    this.coins += pay; save.coins = this.coins;
+    save.done = save.done + 1;
+    save.addRating(avg);
+    this.pendingLevelUp = grantOrderXp({ stars: avg, soaps });
+    if (!this.pendingLevelUp.leveled) this.pendingLevelUp = null;
+    this.ui.showRating({
+      customer: 'Probe', avg,
+      rows: [
+        { label: 'Seife', value: 'Testauftrag', cls: 'good' },
+        { label: 'Lohn', value: `+${pay} 🪙` },
+      ],
+    });
+    this.ui.setCoins(this.coins, true);
+    this.roomDoneSoon();
+    return { pending: this.pendingLevelUp };
   }
 
   // ---------- pro Frame ----------

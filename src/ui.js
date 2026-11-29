@@ -2,7 +2,7 @@
 
 import { soapCss } from './cabinet.js';
 import { soapThumb } from './soapLooks.js';
-import { sndCoins, sndPop } from './audio.js';
+import { sndCoins, sndPop, sndStack } from './audio.js';
 import { shapeIconURL } from './shapes.js';
 import { ICON, rich, buttonLabel } from './icons.js';
 import { avatarStyle } from './avatars.js';
@@ -406,6 +406,39 @@ export function createUI() {
       $('q-title').textContent = `${r.customer || 'Kundschaft'} bewertet: ${(Math.round(r.avg * 2) / 2).toLocaleString('de-DE')} von 5`;
       $('q-rows').innerHTML = r.rows.map((x) => `<div class="q-row"><span>${rich(x.label)}</span><b class="${x.cls || ''}">${rich(x.value)}</b></div>`).join('');
       root.classList.add('show', 'order');
+    },
+    /** SS-23: Stufenaufstieg nach dem Versand, nennt neu freigeschaltete Sorten. */
+    showLevelUp(d, onClose) {
+      const root = $('levelup');
+      if (!d) {
+        root.classList.remove('open');
+        $('lu-ok').onclick = null;
+        root.onclick = null;
+        clearTimeout(this._luT);
+        return;
+      }
+      const names = (d.newSorts || []).filter(Boolean);
+      $('lu-banner').textContent = d.to >= 17 ? 'Höchste Stufe!' : 'Neue Stufe!';
+      $('lu-level').textContent = `Stufe ${d.to}`;
+      $('lu-lead').textContent = names.length
+        ? (names.length === 1 ? 'Neue Sorte freigeschaltet:' : 'Neue Sorten freigeschaltet:')
+        : (d.to >= 17 ? 'Alle Stufen-Sorten sind frei.' : 'Alle neuen Sorten hattest du schon.');
+      $('lu-sorts').innerHTML = names.map((s, i) =>
+        `<div class="lu-sort" style="--d:${(0.12 + i * 0.1).toFixed(2)}s"><i class="lu-sw" style="background:${s.swatch || s.base}"></i><b>${s.name}</b></div>`
+      ).join('');
+      const close = () => {
+        clearTimeout(this._luT);
+        $('lu-ok').onclick = null; root.onclick = null;
+        root.classList.remove('open');
+        if (onClose) onClose();
+      };
+      $('lu-ok').onclick = close;
+      root.onclick = (e) => { if (e.target === root) close(); };
+      root.classList.add('open');
+      try { sndStack(4); } catch { /* optional */ }
+      for (let k = 0; k < Math.min(3, Math.max(1, names.length)); k++) sndPop(0.85, 0.2 + k * 0.16, k + 1);
+      clearTimeout(this._luT);
+      this._luT = setTimeout(close, 7200);
     },
     /**
      * SS-21 Geschenktheke: schmale Wunsch-Leiste, Auswahlreihe nur während der Wahl, kompakte Kacheln, ein Aktionsknopf.

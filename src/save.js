@@ -24,6 +24,10 @@ export const save = {
   set coins(v) { data.coins = v; this.flush(); },
   isUnlocked(id) { return data.unlocked.includes(id); },
   unlock(id) { if (!data.unlocked.includes(id)) data.unlocked.push(id); this.flush(); },
+  /** Erfahrung für Seifen-Stufen (SS-23). undefined = noch nicht migriert. */
+  get sortXp() { return data.sortXp ?? 0; },
+  set sortXp(v) { data.sortXp = Math.max(0, v | 0); this.flush(); },
+  get sortsReady() { return typeof data.sortXp === 'number'; },
   /** Vorrat einer Sorte (Scheiben). */
   stock(id) { return data.stock[id] ?? STOCK_START; },
   setStock(id, n) { data.stock[id] = Math.max(0, Math.min(STOCK_MAX, n)); this.flush(); },

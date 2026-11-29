@@ -4,6 +4,7 @@
 import { ICON, rich } from './icons.js';
 import { sound } from './sound.js';
 import { save } from './save.js';
+import { progressInfo } from './progress.js';
 import { PACKAGE_TYPES } from './decor.js';
 import { DECO_ITEMS } from './decoItems.js';
 import { ADDITIVES } from './additives.js';
@@ -28,7 +29,7 @@ const $ = (id) => document.getElementById(id);
 function hasProgress() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    return !!d && (d.coins > 0 || (d.unlocked && d.unlocked.length > 0) || (d.stock && Object.keys(d.stock).length > 0));
+    return !!d && (d.coins > 0 || (d.sortXp > 0) || (d.unlocked && d.unlocked.length > 0) || (d.stock && Object.keys(d.stock).length > 0));
   } catch { return false; }
 }
 
@@ -61,7 +62,13 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       + (rt.n ? `<b>${rt.avg.toFixed(1).replace('.', ',')}</b><span class="hr-txt">Shop-Bewertung<small>${rt.n} ${rt.n === 1 ? 'Bewertung' : 'Bewertungen'}</small></span>`
         : '<span class="hr-txt one">Noch keine Bewertung</span>');
     $('home-rating').setAttribute('aria-label', rt.n ? `Shop-Bewertung ${rt.avg.toFixed(1)} von 5 Sternen aus ${rt.n} Bewertungen` : 'Noch keine Shop-Bewertung');
-    $('home-bar').innerHTML = `<span class="hb-coin">${ICON.coin}<b>${getCoins()}</b></span><span class="hb-track"><i style="width:${Math.max(6, Math.round(un / all * 100))}%"></i><em>${un}/${all}</em></span><span class="hb-star">${ICON.star}</span>`;
+    const pr = progressInfo();
+    const pct = pr.maxed ? 100 : Math.max(6, Math.round((pr.need ? pr.into / pr.need : 1) * 100));
+    const xpLabel = pr.maxed ? 'Max' : `${pr.into}/${pr.need}`;
+    $('home-bar').innerHTML = `<span class="hb-coin">${ICON.coin}<b>${getCoins()}</b></span><span class="hb-lvl" title="Stufe ${pr.level}">${pr.level}</span><span class="hb-track"><i style="width:${pct}%"></i><em>${xpLabel}</em></span>`;
+    $('home-bar').setAttribute('aria-label', pr.maxed
+      ? `Stufe ${pr.level}, höchste Stufe, ${getCoins()} Münzen, ${pr.unlocked} von ${pr.total} Sorten`
+      : `Stufe ${pr.level}, ${pr.into} von ${pr.need} Erfahrung, ${getCoins()} Münzen, ${pr.unlocked} von ${pr.total} Sorten`);
     packBadge();
     shelfBadge();
     placeSoaps();
@@ -159,6 +166,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     homeT = setTimeout(() => { if (start.classList.contains('home')) scene3d.stop(); }, 700);
   }
   apo = mountApothecary($('shelf-canvas'), () => rooms && rooms.shelfContents ? rooms.shelfContents() : null, {
+    onLocked: (soap) => { if (rooms && rooms.offerSort) rooms.offerSort(soap); },
     // alle gesuchten Seifen gewählt -> Stücke nehmen und direkt in die Küche (Ausnahme vom Rückweg ins Menü)
     onPicked: () => {
       if (!rooms || !rooms.takeSoaps()) return;
@@ -337,10 +345,13 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       ['Zusätze', ICON.drop, ADDITIVES, 'mint'],
       ['Seifenformen', ICON.heart, SOAP_SHAPES, 'rose'],
     ];
+    const pr = progressInfo();
     $('col-rows').innerHTML = rows.map(([name, ic, list, c]) => {
       const n = list.filter((x) => x.unlocked).length, all = list.length;
       return `<div class="col-row ${c}"><span class="col-ic">${ic}</span><span class="col-txt"><b>${name}</b><span class="col-bar"><i style="width:${Math.round(n / all * 100)}%"></i></span></span><span class="col-n">${n}<small>/${all}</small></span></div>`;
-    }).join('') + `<div class="col-coins">${rich(`Guthaben ${getCoins()} 🪙`)}</div>`;
+    }).join('')
+      + `<div class="col-row honey"><span class="col-ic">${ICON.sparkle}</span><span class="col-txt"><b>Seifensorten</b><span class="col-bar"><i style="width:${Math.round(pr.unlocked / pr.total * 100)}%"></i></span></span><span class="col-n">${pr.unlocked}<small>/${pr.total}</small></span></div>`
+      + `<div class="col-coins">${rich(`Stufe ${pr.level} · Guthaben ${getCoins()} 🪙`)}</div>`;
   }
 
   // ---------- Knöpfe ----------
@@ -358,7 +369,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   else show();
 
   return {
-    show, hide,
+    show, hide, refresh: refreshStart,
     get open() { return start.classList.contains('open'); },
     /** Startbildschirm deckt das Spiel komplett ab (nach dem Einblenden) -> Spielszene nicht rendern. */
     covers() { return start.classList.contains('open') && performance.now() - openedAt > 600; },

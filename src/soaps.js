@@ -154,10 +154,4 @@ export const SHELF_SOAP_BY_KEY = { ...SOAPS, ...SHELF_EXTRAS };
 export const SOAP_BY_ID = SHELF_SOAP_LIST.slice().sort((a, b) => a.id - b.id);
 export const SOAP_COUNT = SHELF_SOAP_LIST.length;
 
-/**
- * Sorten, aus denen Bestellungen gewürfelt werden.
- * SS-23: hier auf freigeschaltete Sorten beschränken. Derzeit alle 60.
- */
-export function getAvailableSorts() {
-  return SHELF_SOAP_LIST;
-}
+/** Sorten-Pool für Bestellungen: siehe getAvailableSorts() in progress.js (nur freigeschaltete). */

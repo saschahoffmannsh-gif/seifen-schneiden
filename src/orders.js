@@ -5,7 +5,8 @@
 // spiegeln sie (setItem). Puzzle: Ein Stück aus dem Schrank = 10 Scheiben = 100 % einer Seife.
 // barsNeeded(order) = Stücke je Sorte, wenn man die Scheiben über alle Seifen addiert (ceil(Summe/10)).
 // Seifenkörbe (mehrere Seifen in einer Verpackung) kommen später und setzen auf items/qty auf.
-import { SOAPS, SHELF_SOAP_BY_KEY, getAvailableSorts } from './soaps.js';
+import { SOAPS, SHELF_SOAP_BY_KEY } from './soaps.js';
+import { getAvailableSorts } from './progress.js';
 import { ADDITIVES } from './additives.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE } from './shapes.js';
 import { PCT_PER_SLICE } from './config.js';
