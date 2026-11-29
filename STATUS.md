@@ -88,3 +88,11 @@ Mischungsbalken: Grün nur, wenn alle Rezept-Zeilen im weichen Band *und* die F�
 Münzen fliegen erst zur Theke und zählen dann hoch. Abflug-Wisch und Deckel-Feder sind etwas kräftiger.
 
 Test-Hooks (`debugFill`, `__makeOrder`, `tapKey` u. a.) nur noch im Dev-Server oder mit `?debug=1`. Unbenutztes `src/homeShelf.js` und der tote Vollbild-Schrank (Markup/CSS/UI) sind entfernt. Three.js liegt in einem eigenen Build-Chunk.
+
+## SS-29b – Restliche Schwächen
+
+Auf 360 px bleibt der Lohn in der Pack-Leiste vollständig lesbar (z. B. „41“, nicht mehr „4“): die Laune in der Leiste ist kompakter, der Lohn-Chip schrumpft nicht.
+
+Nach dem Abschicken bleibt die leere Schale unsichtbar, solange die Bewertungskarte oben liegt; sie kommt erst wieder, wenn die Küche öffnet (`toShelf`).
+
+Der Abflug-Wisch bleibt etwa eine Sekunde sichtbar (vorher 0,55 s), mit etwas längerem Nachglühen, damit die Streifen klar zu lesen sind.

@@ -504,6 +504,10 @@ export class Game {
 
   // ---------- Zustandswechsel ----------
   toShelf() {
+    if (!this.inStation) {
+      this.bowl.visible = true; this.bowlShadow.visible = true;
+      this.bowl.scale.set(1, 1, 1); this.bowl.position.y = 0; this.bowlShadow.scale.set(1, 1, 1);
+    }
     this.state = 'shelf';
     this.ui.setCut(null);
     this.knife.visible = false;
@@ -1840,13 +1844,9 @@ export class Game {
         if (gifts.length) setTimeout(() => { sndStack(3); this.ui.popup(`Neue Form geschenkt: ${gifts.map((g) => g.name).join(', ')}`); }, 1300);
       }
       this.dropFinished(o); this.stSoaps = []; this.stN = 0;
-      // Schale kommt zurück, Päckchen wieder ins Regal, neue Bestellung
-      this.bowl.visible = true; this.bowlShadow.visible = true;
-      this.play(0.45, (e) => {
-        const k = Math.max(0.001, e);
-        this.bowl.scale.set(k, k, k); this.bowl.position.y = -0.25 * (1 - e);
-        this.bowlShadow.scale.set(k, k, k);
-      }, null, easeOut);
+      // Schale bleibt unsichtbar hinter der Bewertung (kommt in toShelf wieder, wenn die Küche aufgeht)
+      this.bowl.visible = false; this.bowlShadow.visible = false;
+      this.bowl.scale.set(1, 1, 1); this.bowl.position.y = 0; this.bowlShadow.scale.set(1, 1, 1);
       this.packages.reset();
       document.body.classList.remove('table-mode');
       this.inStation = false; this.lidK = 0; this.stStep = null;
