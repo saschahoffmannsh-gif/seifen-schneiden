@@ -34,7 +34,8 @@ import { DECO_ITEMS, DECO_GROUPS, phaseOf, groupOf } from './decoItems.js';
 import { KNIFE_X, SKEW_RISE, poseKnife, syncSlope } from './cutGeom.js';
 // Schneide-Kamera im Spiel (SS-14). Der Startbildschirm behält ZOOM_FIT_*/CLOSE_DIR aus cutGeom.js.
 const STATION_CAM = { dir: [0, 0.58, 1], fitW: 2.4, fitH: 2.95, ly: 0.78, lz: -0.18 };   // schlankeres Dock: Schachtel und Wandregal größer im Bild
-const CUT_CAM = { dir: new THREE.Vector3(0.2, 1.15, 1).normalize(), fitW: 3.2, fitH: 3.9, lookDy: 0.3 };
+// SS-24: näher ran beim Schneiden (~1,5× so groß auf dem Bild); das Wandregal darf aus dem Rahmen.
+const CUT_CAM = { dir: new THREE.Vector3(0.2, 1.15, 1).normalize(), fitW: 2.13, fitH: 2.6, lookDy: 0.3 };
 
 const FILL_CAP = 40, FILL_MAX_KINDS = 4;     // Teile pro Füllungs-Sorte, verschiedene Füllungen
 const DRAG_LIFT = 55;                        // px: Deko schwebt so weit über dem Finger
@@ -1965,8 +1966,7 @@ export class Game {
     const c = this.camera, B = this.camBase;
     this.rig.fullTiltCenter(this.closeLook, -0.1);
     this.closeLook.y += CUT_CAM.lookDy;
-    // SS-14 Werkstatt-Perspektive: steiler von oben und etwas weiter weg -> Schale steht kleiner auf der
-    // Theke, die Seife hängt geneigt darüber, Messer klar unterhalb des Bogenregals (Schilder frei lesbar)
+    // SS-14 Blick von etwas steiler oben; SS-24 näher (fitW/H), Seife + Messer + Schale füllen das Bild.
     _camDir.copy(CUT_CAM.dir);
     const vf = THREE.MathUtils.degToRad(c.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * c.aspect);
     const dist = Math.max(CUT_CAM.fitW / 2 / Math.tan(hf / 2), CUT_CAM.fitH / 2 / Math.tan(vf / 2));
