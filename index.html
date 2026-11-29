@@ -140,6 +140,7 @@
         <button id="start-new" class="btn link">Neu beginnen</button>
         <div id="home-rating" class="home-rating"></div>
         <div id="home-bar" class="home-bar" aria-label="Fortschritt"></div>
+        <div id="home-goals" class="home-goals" hidden></div>
         <div id="home-grid" class="home-grid">
           <button class="tile t-orders" data-tile="orders"><img alt="" data-ico="orders"><span>Bestellungen</span></button>
           <button class="tile t-shelf" data-tile="shelf"><img alt="" data-ico="shelf"><span>Seifenregal</span></button>
@@ -157,9 +158,20 @@
       <div class="ord-head">
         <button id="ord-back" class="round-btn small" aria-label="Zurück zum Menü"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
         <h2 class="ord-title">Bestellungen</h2>
+        <button id="ord-book" class="round-btn small ord-book" aria-label="Kundenbuch"></button>
       </div>
       <div id="ord-msg" class="ord-msg"></div>
       <div id="ord-list" class="ord-list scroll-y"></div>
+    </div>
+    <!-- SS-31 Kundenbuch -->
+    <div id="book-view" class="ord-view book-view" aria-label="Kundenbuch">
+      <div class="ord-head">
+        <button id="book-back" class="round-btn small" aria-label="Zurück zu den Bestellungen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+        <h2 class="ord-title book-title">Kundenbuch</h2>
+      </div>
+      <div id="book-msg" class="ord-msg">Tippe jemanden an, um das Profil zu lesen.</div>
+      <div id="book-list" class="book-list scroll-y"></div>
+      <div id="book-profile" class="book-profile" hidden></div>
     </div>
     <!-- Seifenregal: gemaltes Apotheker-Panorama, Kamera fährt seitlich (Kachel bleibt Kachel) -->
     <div id="shelf-view" class="ord-view shelf-view" aria-label="Seifenregal">
@@ -172,6 +184,7 @@
       <div id="shelf-msg" class="shelf-msg"></div>
       <div id="shelf-hint" aria-hidden="true"><span>‹ wischen ›</span></div>
     </div>
+    <div id="daily-pop" class="daily-pop" hidden role="dialog" aria-label="Tagesziel geschafft"></div>
   </div>
 
   <!-- Einstellungen -->

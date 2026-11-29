@@ -7,6 +7,7 @@ import { fx } from './fx.js';
 import { shapeIconURL } from './shapes.js';
 import { ICON, rich, buttonLabel } from './icons.js';
 import { avatarStyle } from './avatars.js';
+import { KIND_META } from './customers.js';
 
 // SS-15 Geschenktheke: bunte Kachel-Symbole (gefüllt, wie in der Vorlage)
 const TILE_ICON = {
@@ -76,7 +77,11 @@ export function createUI() {
       this._mixKey = '';
       if (!order) { this.layoutOrder(); return; }
       const n = order.items ? order.items.length : 1;
-      el.orderText.innerHTML = `<span class="avatar">${rich(order.customer[0])}</span><b>${rich(order.customer)}</b> wünscht sich`
+      const kind = order.kind && KIND_META[order.kind];
+      el.orderText.innerHTML = `<span class="avatar">${rich(order.customer[0])}</span><b>${rich(order.customer)}</b>`
+        + (kind ? `<span class="st-kind">${rich(kind.short)}</span>` : '')
+        + (order.kind === 'rush' ? '<span class="rush-t"></span>' : '')
+        + ` wünscht sich`
         + (n > 1 ? ` <span class="seq">Seife ${order.cur + 1}<small>/${n}</small></span>` : '');
       this.setMix(order, null, 0, []);
     },
@@ -142,6 +147,12 @@ export function createUI() {
         }
       }
       for (const node of document.querySelectorAll('.st-mood .mood, .oc-mood .mood')) paintMood(node, info);
+      const rt = document.querySelector('#order .rush-t');
+      if (rt && info) {
+        const left = Math.max(0, (info.tFull || 0) - (info.t || 0));
+        const mm = Math.floor(left / 60), ss = Math.floor(left % 60);
+        rt.textContent = left > 0 ? `${mm}:${String(ss).padStart(2, '0')}` : '';
+      }
       this.layoutOrder();
     },
     setCoins(n, bump) {

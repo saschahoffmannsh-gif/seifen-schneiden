@@ -2,6 +2,8 @@ import { barsNeeded, makeOrder, orderSorts } from './orders.js';
 import { SHELF_SOAP_LIST } from './soaps.js';
 import * as progress from './progress.js';
 import * as challenge from './challenge.js';
+import * as customers from './customers.js';
+import * as daily from './daily.js';
 import './sound.js';   // zuerst: Ton an/aus (vor dem ersten AudioContext)
 import { ADDITIVES } from './additives.js';
 import { DECO_ITEMS } from './decoItems.js';
@@ -109,6 +111,8 @@ installDebug({
   __challenge: challenge,
   __decoItems: DECO_ITEMS,
   __additives: ADDITIVES,
+  __customers: customers,
+  __daily: daily,
 });
 
 // FPS-Anzeige mit ?fps=1

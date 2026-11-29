@@ -26,6 +26,12 @@ export const ICON = {
   leaf: S('<path d="M5 19c0-8 5-13 14-14-.5 9-5.5 14-13 14"/><path d="M5 19c3-4 6-6.5 9.5-8.5"/>'),
   drop: S('<path d="M12 3.8c3 3.6 5.5 6.6 5.5 10a5.5 5.5 0 0 1-11 0c0-3.4 2.5-6.4 5.5-10z"/>'),
   bag: S('<path d="M5.5 8.5h13l-1 11.5h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>'),
+  bolt: S('<path d="M13 3.5L6.5 13h5L11 20.5 17.5 11h-5z"/>', ' stroke-linejoin="round"'),
+  gift: S('<rect x="4.5" y="11" width="15" height="9.5" rx="1.4"/><path d="M4.5 11V8.2h15V11M12 8.2v12.3"/><path d="M12 8.2c-2.2-3.4-5.8-2.2-5.8.2 0 1.4 1.8 2.4 5.8 2.4z"/><path d="M12 8.2c2.2-3.4 5.8-2.2 5.8.2 0 1.4-1.8 2.4-5.8 2.4z"/>'),
+  crate: S('<path d="M4.5 8.5h15v11h-15z"/><path d="M4.5 12.5h15M9.5 8.5v11M14.5 8.5v11"/><path d="M7 8.5L12 4.5 17 8.5"/>'),
+  book: S('<path d="M5 5.5h6.5A3.5 3.5 0 0 1 15 9v10H8.5A3.5 3.5 0 0 0 5 15.5z"/><path d="M15 9h4v10.5h-7.5A3.5 3.5 0 0 1 8.5 16"/><path d="M15 9A3.5 3.5 0 0 1 18.5 12"/>'),
+  clock: S('<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>'),
+
   coin: '<i class="coin" aria-hidden="true"></i>',
   star: '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.9l2.75 5.6 6.15.9-4.45 4.35 1.05 6.1L12 16.95l-5.5 2.9 1.05-6.1L3.1 9.4l6.15-.9z" fill="currentColor" stroke-linejoin="round"/></svg>',
 };

@@ -50,6 +50,14 @@ export const save = {
     return (data.done || 0) > 0;
   },
   set tutorialDone(v) { data.tutorial = !!v; this.flush(); },
+  /** SS-31: Freundschaft je Stammkunde { xp, hearts, orders, gifts }. */
+  get friends() {
+    if (!data.friends || typeof data.friends !== 'object') data.friends = {};
+    return data.friends;
+  },
+  /** SS-31: Tagesziele { day: 'YYYY-MM-DD', goals: [...] }. */
+  get daily() { return data.daily && typeof data.daily === 'object' ? data.daily : null; },
+  set daily(v) { data.daily = v; this.flush(); },
   flush() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* privat-Modus: egal */ } },
 };
 

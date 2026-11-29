@@ -67,10 +67,11 @@ export function priceFactor(stars) {
 }
 
 /** Zeitfenster der Geduld: volle Bonuszeit, danach linearer Abfall. Einheit: Sekunden Arbeitszeit. */
-export function patienceTiming({ soaps = 1, additive = false } = {}) {
+export function patienceTiming({ soaps = 1, additive = false, scale = 1 } = {}) {
   const n = Math.max(1, soaps | 0);
-  const tFull = 210 + 90 * (n - 1) + (additive ? 30 : 0); // 3,5 Min. für die erste Seife
-  const tEmpty = tFull + 240; // weitere 4 Min. bis zum Boden
+  const sc = Math.max(0.35, +scale || 1);
+  const tFull = (210 + 90 * (n - 1) + (additive ? 30 : 0)) * sc; // 3,5 Min. für die erste Seife, skaliert (Eilig/Gemüt)
+  const tEmpty = tFull + 240 * Math.max(0.7, Math.min(1.15, sc)); // weitere Zeit bis zum Boden; Auftrag scheitert nie
   return { tFull, tEmpty };
 }
 

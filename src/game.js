@@ -27,6 +27,8 @@ import { isDebug } from './debug.js';
 import { save, applyUnlocks, BAR_SLICES, BAR_PRICE, STOCK_MAX } from './save.js';
 import { grantOrderXp, sortPrice, sortLevel, isSortUnlocked, progressInfo } from './progress.js';
 import { mixTolerance, mixAccuracy, starsFromAccuracy, priceFactor, patienceTiming, patienceFromTime, finalRating } from './challenge.js';
+import { rollSpecial, bulkSoapCount, patienceScale, giftSatisfied, GIFT_NEED, isPremiumPack, isTinPack, awardFriendship, friendTipBonus, friendState } from './customers.js';
+import { noteShipment } from './daily.js';
 import { soapSpriteUrl } from './apothecary.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE, giftShapes, shapeGeometry, shapeEmboss, shapeIconURL, insideShape, shapeTopY } from './shapes.js';
 import { PKG_CATS, PACKAGE_TYPES, packagesUnlockedBetween, packageAvailable } from './decor.js';
@@ -209,10 +211,18 @@ export class Game {
   }
 
   /** Neuer Auftrag nach der Puzzle-Kurve (orders.soapCountFor); mindestens ein Mehr-Seifen-Auftrag hängt immer am Brett. */
-  newOrder(first = false, forceMulti = false) {
+  newOrder(first = false, forceMulti = false, opts = {}) {
+    const level = progressInfo().level;
+    const boardKinds = this.notes ? this.notes.orders.filter((o) => o && o !== this.order).map((o) => o.kind).filter(Boolean) : [];
+    let kind = first ? null : ('kind' in opts ? opts.kind : rollSpecial({ level, done: save.done, boardKinds }));
     const multiOnBoard = this.notes && this.notes.orders.some((o) => o && o.items.length > 1 && o !== this.order);
-    const soapCount = forceMulti || (!first && !multiOnBoard) ? (save.done >= 4 && Math.random() < 0.3 ? 3 : 2) : 0;
-    return makeOrder({ first, done: save.done, soapCount, avoid: this.noteNames(), avoidRecipes: this.noteRecipes() });
+    let soapCount = forceMulti || (!first && !multiOnBoard) ? (save.done >= 4 && Math.random() < 0.3 ? 3 : 2) : 0;
+    if (kind === 'bulk') soapCount = opts.soapCount || bulkSoapCount(level);
+    return makeOrder({
+      first, done: save.done, soapCount, kind, level,
+      customer: opts.customer,
+      avoid: this.noteNames(), avoidRecipes: this.noteRecipes(),
+    });
   }
 
   noteRecipes() { return this.notes ? this.notes.orders.filter(Boolean).map((o) => o.mix.map((m) => m.soap.id + ':' + m.pct).join('+')) : []; }
@@ -317,7 +327,11 @@ export class Game {
   patienceInfo() {
     const o = this.order;
     const items = (o && o.items) || [];
-    const timing = patienceTiming({ soaps: items.length || 1, additive: items.some((it) => it.additive) || !!(o && o.additive) });
+    const timing = patienceTiming({
+      soaps: items.length || 1,
+      additive: items.some((it) => it.additive) || !!(o && o.additive),
+      scale: patienceScale(o),
+    });
     return patienceFromTime(this.patElapsed || 0, timing);
   }
 
@@ -365,6 +379,20 @@ export class Game {
     const info = this.patienceInfo();
     this.ui.setPatience(info);
     return info;
+  }
+
+  /** Test-Hook: Brett mit bestimmten Auftragsarten füllen (gift / rush / bulk / null). */
+  debugSetBoard(kinds = [], customers = []) {
+    if (!isDebug()) return null;
+    const list = Array.isArray(kinds) ? kinds : [kinds];
+    this.order = null; this.activeNote = -1;
+    for (let i = 0; i < NOTE_COUNT; i++) {
+      const kind = i < list.length ? list[i] : null;
+      const o = this.newOrder(false, kind === 'bulk', { kind, customer: customers[i], soapCount: kind === 'bulk' ? 4 : 0 });
+      this.notes.set(i, o);
+    }
+    this.toChoose();
+    return this.notes.orders.map((o) => o && ({ id: o.id, customer: o.customer, kind: o.kind, n: (o.items || []).length, hints: o.hints }));
   }
 
   /** Sorten der Bestellung, von denen noch deutlich zu wenig in der Form ist. */
@@ -1268,7 +1296,7 @@ export class Game {
       enabled: { box: step === 'box' || step === 'table', bow: step === 'packed', sticker: step === 'packed' },
       optsOff: !!this.stTile && (this.stTile === 'box') !== (step === 'box'),
       step: { ...STEPS[step], of: 4, done: step === 'table' ? 0 : step === 'box' ? 1 : step === 'lid' ? 2 : 3 },
-      extra: this.stTile === 'bow' && step === 'packed' ? (bowOn ? 'Extra: Schleife dran – bessere Bewertung (+½ Stern)' : 'Extra: Schleife = bessere Bewertung (+½ Stern)') : '',
+      extra: this.stationExtra(step, bowOn),
       onTile: (id) => this.stationTile(id), onOption: (x) => this.stationOption(x),
     });
   }
@@ -1802,6 +1830,27 @@ export class Game {
     }
   }
 
+  stationExtra(step, bowOn) {
+    const bits = [];
+    const o = this.order;
+    let giftOpen = false;
+    if (o && o.kind === 'gift') {
+      const ok = giftSatisfied(o, this.pkgType, this.deco.applied);
+      giftOpen = !ok;
+      bits.push(ok ? 'Geschenkbox erfüllt' : `Geschenkbox: ${GIFT_NEED}`);
+    }
+    if (o && o.kind === 'rush') {
+      const p = this.patienceInfo();
+      const left = Math.max(0, p.tFull - p.t);
+      const mm = Math.floor(left / 60), ss = Math.floor(left % 60);
+      bits.push(left > 0 ? `Eilig · noch ${mm}:${String(ss).padStart(2, '0')}` : 'Eilig · weiter ohne Bonus');
+    }
+    if (!giftOpen && this.stTile === 'bow' && step === 'packed') {
+      bits.push(bowOn ? 'Schleife dran (+½ Stern)' : 'Schleife = +½ Stern (freiwillig)');
+    }
+    return bits.join(' · ');
+  }
+
   // ---------- Wischen zum Verschicken (Touch + Maus über Pointer Events) ----------
   swipeStart(e) {
     const sw = this.swipe;
@@ -1826,7 +1875,13 @@ export class Game {
     const W = window.innerWidth, adx = Math.abs(dx);
     const ok = !cancel && adx >= Math.max(50, W * 0.12) && adx > Math.abs(dy) * 1.3 && (adx / dt > 0.25 || adx >= W * 0.3);
     const x0 = TABLE_SPOT.pkg.x + dx / W * 3.2;
-    if (ok) { this.sendPackage(dx > 0 ? 1 : -1, x0); return; }
+    if (ok) {
+      if (this.order && this.order.kind === 'gift' && !giftSatisfied(this.order, this.pkgType, this.deco.applied)) {
+        this.ui.hint('Diese Geschenkbox braucht eine Premium-Verpackung oder einen Sticker.');
+        sndBuzz();
+        haptic(8);
+      } else { this.sendPackage(dx > 0 ? 1 : -1, x0); return; }
+    }
     // zu kurz: zurückfedern
     this.play(0.25, (k) => {
       _a.copy(TABLE_SPOT.pkg); _a.x = x0 + (TABLE_SPOT.pkg.x - x0) * k;
@@ -1861,17 +1916,50 @@ export class Game {
       const rated = finalRating({ soaps: fs, bow, patience: pat, pay: earned, pack: (this.pkgType && this.pkgType.rateBonus) || 0 });
       const avg = fs.length ? rated.avg : 0;
       const db = this.deco.bonus;
+      const hearts = o ? friendState(o.customer).hearts : 0;
+      const fTip = friendTipBonus(rated.tip || 0, hearts);
+      const rushOk = !!(o && o.kind === 'rush' && pat.t <= pat.tFull);
+      const rushBonus = rushOk ? Math.round(12 + earned * 0.15) : 0;
+      if (fTip) rated.rows.push({ label: 'Stammkunde', value: `+${fTip} 🪙`, cls: 'good' });
+      if (rushBonus) rated.rows.push({ label: 'Eil-Bonus', value: `+${rushBonus} 🪙`, cls: 'good' });
+      const friend = o ? awardFriendship({ customer: o.customer, order: o, pack: this.pkgType, bow, stars: avg }) : null;
+      if (friend && friend.hearts > friend.prevHearts) {
+        rated.rows.push({ label: 'Freundschaft', value: `${friend.hearts} von 5 Herzen`, cls: 'good' });
+      }
+      let giftCoins = 0;
+      if (friend && friend.gift) {
+        if (friend.gift.coins) giftCoins = friend.gift.coins;
+        rated.rows.push({ label: 'Dankeschön', value: friend.gift.pack ? friend.gift.pack.name : `+${giftCoins} 🪙`, cls: 'good' });
+        this.pendingGift = friend.gift;
+      }
       this.deco.reset(); this.ui.setDeco(0);
       this.additives = []; this.quality = null;
       {
-        const total = earned + this.pending + (rated.tip || 0);
+        const total = earned + this.pending + (rated.tip || 0) + fTip + rushBonus + giftCoins;
         this.lastEarned = total; this.pending = 0;
         const prevCoins = this.coins;
         this.coins += total; save.coins = this.coins;
+        const dailyDone = noteShipment({
+          perfect: rated.allPerfect, stars: avg, tin: isTinPack(this.pkgType),
+          premium: isPremiumPack(this.pkgType), bow, kind: o && o.kind,
+          rushOk, earned: earned + (rated.tip || 0) + fTip + rushBonus,
+        });
+        if (dailyDone && dailyDone.length) {
+          this.pendingDaily = (this.pendingDaily || []).concat(dailyDone);
+          this.coins = save.coins; // Tagesziel-Münzen aufnehmen
+        }
         save.done = save.done + 1;
         if (fs.length) save.addRating(avg);
         this.pendingLevelUp = grantOrderXp({ stars: avg || 3, soaps: Math.max(1, fs.length) });
-        if (this.pendingLevelUp.leveled) {
+        if (dailyDone) {
+          for (const g of dailyDone) {
+            if (g.levelUp && g.levelUp.leveled) {
+              if (!this.pendingLevelUp || !this.pendingLevelUp.leveled) this.pendingLevelUp = g.levelUp;
+              else this.pendingLevelUp.to = Math.max(this.pendingLevelUp.to, g.levelUp.to);
+            }
+          }
+        }
+        if (this.pendingLevelUp && this.pendingLevelUp.leveled) {
           this.pendingLevelUp.newPacks = packagesUnlockedBetween(this.pendingLevelUp.from, this.pendingLevelUp.to);
         } else this.pendingLevelUp = null;
         // SS-18/27: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken, mit Aufschlüsselung

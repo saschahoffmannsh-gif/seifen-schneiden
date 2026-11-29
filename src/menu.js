@@ -18,11 +18,22 @@ import icoKitchen from './assets/home/kitchen.webp';
 import icoPack from './assets/home/pack.webp';
 const HOME_ICONS = { orders: icoOrders, shelf: icoShelf, kitchen: icoKitchen, pack: icoPack };
 import { avatarStyle } from './avatars.js';
+import { listFriends, friendState, prefHints, getCustomer, KIND_META, patienceScale } from './customers.js';
+import { dailyProgress } from './daily.js';
+import { patienceTiming } from './challenge.js';
 import { soapCss } from './cabinet.js';
 import { mountApothecary } from './apothecary.js';
 import { shapeIconURL, DEFAULT_SHAPE } from './shapes.js';
 // Kunden-Porträts (4×4-Blatt, generiert): Name -> Zelle
 const CARD_COLORS = ['c-mint', 'c-sun', 'c-lilac', 'c-peach', 'c-sky'];
+const KIND_ICON = { gift: 'gift', rush: 'bolt', bulk: 'crate' };
+
+function heartsHtml(n, max = 5) {
+  const h = Math.max(0, Math.min(max, n | 0));
+  let s = '<span class="oc-hearts" aria-label="' + h + ' von ' + max + ' Herzen">';
+  for (let i = 0; i < max; i++) s += ICON.heart.replace('<svg class="ic"', '<svg class="ic' + (i < h ? ' on' : '') + '"');
+  return s + '</span>';
+}
 
 const SAVE_KEY = 'seifen-save-v1';
 const $ = (id) => document.getElementById(id);
@@ -72,6 +83,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       : `Stufe ${pr.level}, ${pr.into} von ${pr.need} Erfahrung, ${getCoins()} Münzen, ${pr.unlocked} von ${pr.total} Sorten`);
     packBadge();
     shelfBadge();
+    renderGoals();
     placeSoaps();
   }
   // 3D-Seifen mittig in den freien Raum zwischen Wortmarke und Menü setzen
@@ -256,9 +268,30 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     const live = st.active === o;
     const g = typeof window !== 'undefined' && window.__game;
     const mood = live && g && g.order === o && g.patienceInfo ? `<div class="oc-mood">${moodHtml(g.patienceInfo())}</div>` : '';
-    return `<button class="ord-card ${CARD_COLORS[i % CARD_COLORS.length]}${live ? ' live' : ''}${!live && !st.canAccept ? ' wait' : ''}" data-i="${i}">`
-      + `<div class="oc-who"><span class="oc-av" style="${avatarStyle(o.customer)}"></span><b>${rich(o.customer)}</b>${mood}</div>`
-      + `<div class="oc-slots n${Math.min(items.length, 2)}">${slots}</div>`
+    const fr = friendState(o.customer);
+    const kind = o.kind && KIND_META[o.kind];
+    const kindBadge = kind ? `<span class="oc-kind">${ICON[KIND_ICON[o.kind]] || ''}${rich(kind.short)}</span>` : '';
+    let timer = '';
+    if (o.kind === 'rush') {
+      if (live && g && g.order === o && g.patienceInfo) {
+        const p = g.patienceInfo();
+        const left = Math.max(0, p.tFull - p.t);
+        const mm = Math.floor(left / 60), ss = Math.floor(left % 60);
+        timer = `<span class="oc-timer">${ICON.clock}${left > 0 ? `${mm}:${String(ss).padStart(2, '0')}` : 'Bonus vorbei'}</span>`;
+      } else {
+        const t = patienceTiming({ soaps: items.length, additive: items.some((it) => it.additive), scale: patienceScale(o) });
+        const mm = Math.max(1, Math.round(t.tFull / 60));
+        timer = `<span class="oc-timer">${ICON.clock}ca. ${mm} Min.</span>`;
+      }
+    }
+    const hints = (o.hints && o.hints.length ? o.hints : prefHints(getCustomer(o.customer))).slice(0, 3);
+    const hintRow = hints.length ? `<div class="oc-hints">${hints.map((h) => `<span>${rich(h)}</span>`).join('')}</div>` : '';
+    const nSlot = items.length >= 4 ? 4 : items.length === 3 ? 3 : Math.min(items.length, 2);
+    return `<button class="ord-card ${CARD_COLORS[i % CARD_COLORS.length]}${kind ? ' kind-' + o.kind : ''}${live ? ' live' : ''}${!live && !st.canAccept ? ' wait' : ''}" data-i="${i}">`
+      + kindBadge
+      + `<div class="oc-who"><span class="oc-av" style="${avatarStyle(o.customer)}"></span><b>${rich(o.customer)}</b>${heartsHtml(fr.hearts)}${mood}${timer}</div>`
+      + `<div class="oc-slots n${nSlot}">${slots}</div>`
+      + hintRow
       + `<div class="oc-reward"><small>bis</small>${ICON.coin}<b>${Math.round((o.total || o.reward) * 1.25)}</b></div>`
       + (live ? '<div class="oc-badge">Läuft gerade</div>' : '') + '</button>';
   }
@@ -291,9 +324,14 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   $('ord-list').addEventListener('pointercancel', () => { ordTouch.moved = true; }, { passive: true });
   $('ord-list').addEventListener('scroll', () => { if (Math.abs($('ord-list').scrollTop - ordTouch.top) > 6) ordTouch.moved = true; }, { passive: true });
   const ordScrolled = () => ordTouch.moved;
-  function openOrders() { start.classList.remove('shelf'); renderOrders(); $('ord-list').scrollTop = 0; start.classList.add('orders'); }
-  function closeOrders() { start.classList.remove('orders'); refreshStart(); }
+  function openOrders() { start.classList.remove('shelf', 'book'); renderOrders(); $('ord-list').scrollTop = 0; start.classList.add('orders'); }
+  function closeOrders() { start.classList.remove('orders', 'book'); refreshStart(); }
   $('ord-back').onclick = closeOrders;
+  if ($('ord-book')) {
+    $('ord-book').innerHTML = ICON.book;
+    $('ord-book').onclick = (e) => { e.stopPropagation(); openBook(); };
+  }
+  if ($('book-back')) $('book-back').onclick = closeBook;
 
   function openShelf() {
     start.classList.remove('orders');
@@ -304,7 +342,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   $('shelf-back').onclick = closeShelf;
 
   function show() {
-    start.classList.remove('orders', 'shelf');
+    start.classList.remove('orders', 'shelf', 'book');
     if (apo) apo.stop();
     const home = started;   // aus dem Spiel zurück: direkt ins Hauptmenü
     slide.reset();
@@ -315,7 +353,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     placeSoaps();
     clearTimeout(stopT);
     if (!home) scene3d.start();
-    requestAnimationFrame(() => { start.classList.add('open'); openedAt = performance.now(); sndOpen(); });
+    requestAnimationFrame(() => { start.classList.add('open'); openedAt = performance.now(); sndOpen(); flushPending(); });
   }
   function hide() {
     started = true;
@@ -370,6 +408,96 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       + `<div class="col-coins">${rich(`Stufe ${pr.level} · Guthaben ${getCoins()} 🪙`)}</div>`;
   }
 
+
+  function renderGoals() {
+    const box = $('home-goals');
+    if (!box) return;
+    const d = dailyProgress();
+    box.hidden = false;
+    box.innerHTML = `<div class="hg-head"><b>Tagesziele</b><small>${d.done}/${d.all}</small></div>`
+      + d.goals.map((g) => {
+        const pct = Math.round((g.have || 0) / Math.max(1, g.need) * 100);
+        return `<div class="hg-row${g.done ? ' done' : ''}"><span>${g.done ? ICON.check + ' ' : ''}${rich(g.title)}</span><span class="hg-n">${g.have}/${g.need}</span><span class="hg-bar"><i style="width:${pct}%"></i></span></div>`;
+      }).join('');
+  }
+
+  function showDailyPop(list) {
+    const pop = $('daily-pop');
+    if (!pop || !list || !list.length) return;
+    const show = (i) => {
+      const g = list[i];
+      if (!g) { pop.hidden = true; pop.innerHTML = ''; refreshStart(); return; }
+      pop.hidden = false;
+      pop.innerHTML = `<h3>Tagesziel!</h3><p>${rich(g.title)}</p>`
+        + `<div class="dp-rew">${g.coins ? ICON.coin + '<b>+' + g.coins + '</b>' : ''}${g.xp ? '<span>+' + g.xp + ' EP</span>' : ''}</div>`
+        + `<button class="btn" type="button">Weiter</button>`;
+      const btn = pop.querySelector('.btn');
+      const go = () => show(i + 1);
+      btn.onclick = go;
+      pop.onclick = (e) => { if (e.target === pop) go(); };
+      sndOpen();
+      try { fx.sparkle(pop, 18); } catch {}
+    };
+    show(0);
+  }
+
+  function flushPending() {
+    const g = typeof window !== 'undefined' && window.__game;
+    if (!g) return;
+    if (g.pendingDaily && g.pendingDaily.length) {
+      const list = g.pendingDaily.slice();
+      g.pendingDaily = [];
+      setTimeout(() => showDailyPop(list), 280);
+    }
+    if (g.pendingGift && g.pendingGift.text) {
+      toast(g.pendingGift.text);
+      g.pendingGift = null;
+    }
+  }
+
+  function renderBook(name) {
+    const list = listFriends();
+    $('book-list').innerHTML = list.map((c) =>
+      `<button class="bk-card" data-name="${c.name}"><span class="oc-av" style="${avatarStyle(c.name)}"></span><b>${rich(c.name)}</b>${heartsHtml(c.hearts)}`
+      + `<span class="bk-meta">${c.orders ? c.orders + (c.orders === 1 ? ' Auftrag' : ' Aufträge') : 'Noch neu'}</span></button>`
+    ).join('');
+    for (const b of $('book-list').querySelectorAll('.bk-card')) {
+      b.onclick = () => openProfile(b.dataset.name);
+    }
+    if (name) openProfile(name); else {
+      const pr = $('book-profile');
+      if (pr) { pr.hidden = true; pr.innerHTML = ''; }
+    }
+  }
+  function openProfile(name) {
+    const c = listFriends().find((x) => x.name === name);
+    const pr = $('book-profile');
+    if (!c || !pr) return;
+    pr.hidden = false;
+    pr.innerHTML = `<button class="x-btn bp-close" type="button" aria-label="Schließen"></button>`
+      + `<div class="bp-top"><span class="oc-av" style="${avatarStyle(c.name)}"></span><div>`
+      + `<h3>${rich(c.name)}</h3>${heartsHtml(c.hearts)}`
+      + `<div class="bk-meta">${c.orders || 0} ${c.orders === 1 ? 'Auftrag' : 'Aufträge'}</div></div></div>`
+      + `<p class="bp-blurb">${rich(c.blurb)}</p>`
+      + `<div class="bp-prefs">${c.hints.map((h) => `<span>${rich(h)}</span>`).join('')}</div>`;
+    const close = pr.querySelector('.bp-close');
+    close.innerHTML = ICON.close;
+    close.onclick = () => { pr.hidden = true; pr.innerHTML = ''; };
+  }
+  function openBook(name) {
+    start.classList.remove('shelf');
+    start.classList.add('orders', 'book');
+    renderBook(name);
+    $('book-list').scrollTop = 0;
+    sndOpen();
+  }
+  function closeBook() {
+    start.classList.remove('book');
+    const pr = $('book-profile');
+    if (pr) { pr.hidden = true; pr.innerHTML = ''; }
+    renderOrders();
+  }
+
   // ---------- Knöpfe ----------
   $('start-new').onclick = () => openModal('confirm');
   $('start-settings').onclick = () => { syncSound(); openModal('settings'); };
@@ -385,7 +513,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   else show();
 
   return {
-    show, hide, refresh: refreshStart, goHome, openOrders, openShelf, closeOrders, closeShelf, toast,
+    show, hide, refresh: refreshStart, goHome, openOrders, openShelf, closeOrders, closeShelf, openBook, toast, showDailyPop,
     get open() { return start.classList.contains('open'); },
     /** Startbildschirm deckt das Spiel komplett ab (nach dem Einblenden) -> Spielszene nicht rendern. */
     covers() { return start.classList.contains('open') && performance.now() - openedAt > 600; },

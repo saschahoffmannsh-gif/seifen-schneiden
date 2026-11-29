@@ -125,3 +125,37 @@ Premium-Schachteln (Preisstufen wie die bestehenden Kartons inkl. Schwarz & Gold
 2 Seifen liegen gestapelt (vordere Lippe, erste Seife sichtbar), 3–4 hochkant in einer Reihe – auch in Dosen und im Schaufenster. Runde Sammeldosen für 3–4 sind als Stadium geformt.
 
 Bewertung (SS-27 unverändert in Mischung, Schleife und Tempo): Premium-Verpackung kann zusätzlich +¼ oder +½ Stern geben, gedeckelt bei 5. Der Lohn bleibt `Seifenpreise + bonus × Seifen + Deko`.
+
+
+## SS-31 – Kundschaft, Sonderaufträge, Tagesziele (Schritt 2)
+
+Tutorial und erster Auftrag (Vanille 60 % · Erdbeere 40 %) bleiben unverändert. SS-27-Formeln für Mischung, Schleife und Tempo bleiben; Freundschaft und Sonderaufträge geben nur zusätzliche Münzen, keine anderen Stern-Regeln. Die Schleife ist weiterhin freiwillig (+½) und nie eine Pflicht – „freut sich über Schleife“ ist nur ein Hinweis.
+
+### Stammkunden
+
+16 feste Kundinnen und Kunden (vorhandene Porträts, dazu Nico und Otto auf den zwei freien Kacheln). Jede Person hat eine Lieblings-Zutatenfamilie (Frucht, Blüte, Kraut, Würze, Creme), einen Verpackungsstil (klassisch / festlich / Dose / Kraftpapier), ein Temperament (gemütlich / ausgeglichen / eilig) und optional die Freude an einer Schleife.
+
+Aufträge bevorzugen die Lieblingsfamilie, soweit die freigeschalteten Sorten das hergeben. Auf der Bestellkarte und im Kundenbuch stehen die Vorlieben und die Freundschaft (0–5 Herzen). Das Kundenbuch erreicht man oben rechts in der Bestellliste.
+
+Freundschaft nach jedem abgeschlossenen Auftrag:
+
+- +2 Erfahrung, +1 wenn die Lieblingsfamilie stimmt, +1 bei bevorzugter Verpackung, +1 wenn eine gewünschte Schleife wirklich dabei ist, +1 bei mindestens 4,5 Sternen.
+- Herzen ab 0 / 3 / 8 / 16 / 26 / 40 Erfahrung (höchstens 5).
+
+Höhere Freundschaft erhöht nur ein vorhandenes SS-27-Trinkgeld um 10 % je Herz (kein Trinkgeld ohne Perfekt und gute Laune). Beim 3. Herz gibt es einmal 40 Münzen Dankeschön, beim 5. Herz eine freie Verpackung (bevorzugter Stil, sonst Münzen).
+
+### Sonderaufträge
+
+Höchstens einer der drei Zettel am Brett ist besonders. Freischaltung nach Stufe, nie beim Lernauftrag:
+
+| Art | Ab Stufe | Kennzeichen | Regeln |
+| --- | --- | --- | --- |
+| Eilbestellung | 3 | Blitz, Timer | Kürzeres Zeitfenster (Temperament zählt mit). Bonus, wenn die volle-Laune-Zeit gehalten wird (`t ≤ tVoll`): `rund(12 + 0,15 × Lohn)`. Der Auftrag scheitert nie. |
+| Geschenkbox | 4 | Schleifen-Ecke | Höherer Lohn. Zum Abschicken braucht es eine Premium-Verpackung (Dosen, SS-30-Premium, festliche/teure Schachteln) **oder** einen Sticker. Ohne das federt der Wisch zurück. |
+| Großauftrag | 5 | Kisten-Symbol | 3 Seifen, ab Stufe 7 zur Hälfte 4 Seifen. Höherer Lohn. Damit erscheinen auch 4-Seifen-Aufträge. |
+
+Geduld-Skalierung: gemütlich ×1,15, eilig ×0,88, Eilbestellung zusätzlich ×0,48. Das leere Fenster bleibt lang genug, dass nichts scheitert.
+
+### Tagesziele
+
+Jeden lokalen Kalendertag drei Ziele (bestimmt aus dem Datum, passend zu Stufe und erledigten Aufträgen), z. B. „Verschicke 3 Bestellungen“, „1× Perfekt“, „Benutze eine Metalldose“. Anzeige im Hauptmenü mit Fortschritt. Bei Abschluss: Münzen und Erfahrung, kurze Feier. Reset um Mitternacht der Gerätezeit, gespeichert in `seifen-save-v1`.

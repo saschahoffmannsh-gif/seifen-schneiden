@@ -11,8 +11,9 @@ import { ADDITIVES } from './additives.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE } from './shapes.js';
 import { PCT_PER_SLICE } from './config.js';
 import { BAR_SLICES } from './save.js';
+import { CUSTOMER_NAMES, getCustomer, prefHints, keysInFamily, bulkSoapCount } from './customers.js';
 
-const CUSTOMERS = ['Anna', 'Ben', 'Clara', 'Emil', 'Frieda', 'Jonas', 'Lea', 'Mila', 'Paul', 'Sophie', 'Greta', 'Oskar', 'Ida', 'Theo'];
+const CUSTOMERS = CUSTOMER_NAMES;
 let nextId = 1;
 
 /** n Teile (je mindestens 1) die zusammen 10 ergeben, zufällig. */
@@ -58,11 +59,13 @@ const FAMILY_OF = {};
 for (const [fam, keys] of Object.entries(FAMILY)) for (const k of keys) FAMILY_OF[k] = fam;
 const familyOf = (s) => (s && FAMILY_OF[s.key]) || 'cream';
 
-/** k Sorten aus dem Vorrat, bevorzugt aus derselben Familie wie die erste. */
-function pickKinds(pool, k) {
+/** k Sorten aus dem Vorrat, bevorzugt aus derselben (oder der Wunsch-) Familie. */
+function pickKinds(pool, k, favFam = null) {
   const list = pool.filter(Boolean);
   if (list.length <= k) return shuffled(list);
-  const start = pick(list);
+  const favKeys = favFam ? new Set(keysInFamily(favFam)) : null;
+  const fav = favKeys ? list.filter((s) => favKeys.has(s.key)) : [];
+  const start = fav.length && Math.random() < 0.82 ? pick(fav) : pick(list);
   const fam = familyOf(start);
   const same = shuffled(list.filter((s) => s !== start && familyOf(s) === fam));
   const rest = shuffled(list.filter((s) => s !== start && familyOf(s) !== fam));
@@ -91,13 +94,19 @@ function makeMix(kinds, firstPct = 0) {
  * Mehrere Seifen: alle teilen sich eine Sorte (das Rätsel: Anteile über die Seifen addieren),
  * höchstens 4 Sorten insgesamt (so viele Plätze hat das Regal).
  */
-export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0, sorts, keys, mix } = {}) {
-  let customer;
-  do { customer = CUSTOMERS[(Math.random() * CUSTOMERS.length) | 0]; } while (avoid.includes(customer) && avoid.length < CUSTOMERS.length);
+export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0, sorts, keys, mix, kind = null, customer: forced, level = 1 } = {}) {
+  let customer = forced && CUSTOMERS.includes(forced) ? forced : null;
+  if (!customer) {
+    do { customer = CUSTOMERS[(Math.random() * CUSTOMERS.length) | 0]; } while (avoid.includes(customer) && avoid.length < CUSTOMERS.length);
+  }
+  const cust = getCustomer(customer);
+  const favFam = (!first && cust) ? cust.family : null;
   const poolSrc = (sorts && sorts.length) ? sorts
     : (keys && keys.length) ? keys.map((k) => SHELF_SOAP_BY_KEY[k]).filter(Boolean)
     : getAvailableSorts();
-  const n = first && !mix && !keys && !sorts ? 1 : soapCount || (mix ? 1 : soapCountFor(done));
+  let n = first && !mix && !keys && !sorts ? 1 : soapCount || (mix ? 1 : soapCountFor(done));
+  if (kind === 'bulk' && !first) n = soapCount || bulkSoapCount(level);
+  if (first) kind = null;
   let mixes;
   if (mix && mix.length) {
     mixes = [mix.map((m) => ({ soap: m.soap || SHELF_SOAP_BY_KEY[m.key], pct: m.pct })).filter((m) => m.soap)];
@@ -106,13 +115,13 @@ export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done =
   } else if (n === 1) {
     const k = keys && keys.length ? Math.min(3, Math.max(1, poolSrc.length)) : (Math.random() < 0.35 ? 3 : 2);
     for (let tries = 0; tries < 20; tries++) {   // keine zwei gleichen Rezepte gleichzeitig am Brett
-      const kinds = (keys && keys.length) ? poolSrc.slice(0, k) : pickKinds(poolSrc, Math.min(k, poolSrc.length));
+      const kinds = (keys && keys.length) ? poolSrc.slice(0, k) : pickKinds(poolSrc, Math.min(k, poolSrc.length), favFam);
       mixes = [makeMix(kinds)];
       if (!avoidRecipes.includes(mixes[0].map((m) => m.soap.id + ':' + m.pct).join('+'))) break;
     }
   } else {
     // gemeinsame Sorte + je Seife 1 (bei 2 Seifen manchmal 2) weitere Sorten, insgesamt höchstens 4
-    const pool = (keys && keys.length) ? shuffled(poolSrc) : pickKinds(poolSrc, poolSrc.length);
+    const pool = (keys && keys.length) ? shuffled(poolSrc) : pickKinds(poolSrc, poolSrc.length, favFam);
     const shared = pool[0], others = pool.slice(1);
     const extra = n === 2 && Math.random() < 0.35 ? 2 : 1;
     // Anteile der gemeinsamen Sorte: in gut der Hälfte der Aufträge zusammen über 100 % (dann 2 Stücke nötig)
@@ -150,7 +159,18 @@ export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done =
     const reward = 36 + mix.length * 4 + (additive ? 8 : 0) + shape.bonus + ((Math.random() * 4) | 0) * 2;
     return { mix, additive, shape, reward, qty: 1 };
   });
-  const order = { id: nextId++, customer, items, cur: 0, total: items.reduce((a, it) => a + it.reward, 0) };
+  if (kind === 'gift') {
+    for (const it of items) it.reward = Math.round(it.reward * 1.25) + 10;
+  } else if (kind === 'bulk') {
+    for (const it of items) it.reward = Math.round(it.reward * 1.12) + 6;
+  } else if (kind === 'rush') {
+    for (const it of items) it.reward = Math.round(it.reward * 1.08) + 4;
+  }
+  const order = {
+    id: nextId++, customer, items, kind: kind || null,
+    hints: first ? [] : prefHints(cust),
+    cur: 0, total: items.reduce((a, it) => a + it.reward, 0),
+  };
   return setItem(order, 0);
 }
 
