@@ -24,8 +24,8 @@ export function roundedRectShape(W, D, r) {
   return s;
 }
 
-function rimTorus(R, y, tube = 0.011, segs = 48) {
-  return new THREE.TorusGeometry(Math.max(0.05, R - tube * 0.15), tube, 7, segs).rotateX(Math.PI / 2).translate(0, y, 0);
+function rimTorus(R, y, tube = 0.011, segs = 160) {
+  return new THREE.TorusGeometry(Math.max(0.05, R - tube * 0.15), tube, 10, segs).rotateX(Math.PI / 2).translate(0, y, 0);
 }
 
 /**
@@ -33,7 +33,7 @@ function rimTorus(R, y, tube = 0.011, segs = 48) {
  * Optional vorn eine niedrige Lippe (gestapelte Dosen, erste Seife sichtbar).
  * `front` ist das fehlende obere Vorderstück, das erst bei geschlossenem Deckel sitzt.
  */
-export function tinRoundGeos({ R, H, wall = 0.022, lipH = 0, segs = 48 } = {}) {
+export function tinRoundGeos({ R, H, wall = 0.022, lipH = 0, segs = 160 } = {}) {
   const openFront = lipH > 0 && lipH < H - 0.02;
   const arc = 1.15; // Rad, Vorderseite bei +Z
   const backStart = Math.PI / 2 + arc / 2;
@@ -46,13 +46,13 @@ export function tinRoundGeos({ R, H, wall = 0.022, lipH = 0, segs = 48 } = {}) {
   if (openFront) {
     parts.push(new THREE.CylinderGeometry(R, R, lipH, Math.max(8, (segs * arc / (Math.PI * 2)) | 0), 1, true, Math.PI / 2 - arc / 2, arc).translate(0, lipH / 2, 0));
   }
+  // Nicht-indexierte Zylinder behalten ihre geglätteten Normalen; computeVertexNormals()
+  // würde jede Facette flach schattieren (sichtbare Kanten auf der Blechwand).
   const body = mergeGeometries(parts.map(ni), false);
-  body.computeVertexNormals();
   let front = null;
   if (openFront) {
     const gateH = Math.max(0.05, H - lipH);
-    front = new THREE.CylinderGeometry(R, R, gateH, Math.max(8, (segs * arc / (Math.PI * 2)) | 0), 1, true, Math.PI / 2 - arc / 2, arc).translate(0, lipH + gateH / 2, 0);
-    front.computeVertexNormals();
+    front = new THREE.CylinderGeometry(R, R, gateH, Math.max(16, (segs * arc / (Math.PI * 2)) | 0), 1, true, Math.PI / 2 - arc / 2, arc).translate(0, lipH + gateH / 2, 0);
   }
   return { body, front };
 }
@@ -74,7 +74,7 @@ export function tinLidPlanarUV(geo, R) {
 }
 
 /** Schraub-/Pressdeckel einer runden Dose: Schürze + leicht gewölbter Spiegel + Prägering. */
-export function tinRoundLid(R, lidH, segs = 48) {
+export function tinRoundLid(R, lidH, segs = 160) {
   const skirt = R + 0.02;
   // flacher Keksdosen-Deckel (leichte Wölbung, kurze Schürze) – kein Kegel
   const prof = [
@@ -144,7 +144,7 @@ export function tinStadiumGeos({ W, H, D, wall = 0.022, lipH = 0 } = {}) {
   const hBody = lipH > 0 && lipH < H - 0.02 ? lipH : H;
   // volle Wand hinten durch Extrude der ganzen Kontur, vorn später Lippe:
   // für Einfachheit: volle Höhe überall bei Reihen-Dosen (lipH=H bzw. 0).
-  const wallG = new THREE.ExtrudeGeometry(sh, { depth: (lipH > 0 && lipH < H - 0.02) ? H : H, bevelEnabled: false, curveSegments: 8 });
+  const wallG = new THREE.ExtrudeGeometry(sh, { depth: (lipH > 0 && lipH < H - 0.02) ? H : H, bevelEnabled: false, curveSegments: 24 });
   wallG.rotateX(-Math.PI / 2);
   const floor = new THREE.ShapeGeometry(inner);
   floor.rotateX(-Math.PI / 2);
@@ -157,7 +157,7 @@ export function tinStadiumGeos({ W, H, D, wall = 0.022, lipH = 0 } = {}) {
 export function tinStadiumLid(W, D, lidH, pad = 0.02) {
   const r = Math.min(W, D) * 0.48 + pad;
   const sh = roundedRectShape(W + 2 * pad, D + 2 * pad, r);
-  const g = new THREE.ExtrudeGeometry(sh, { depth: lidH, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 8 });
+  const g = new THREE.ExtrudeGeometry(sh, { depth: lidH, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 24 });
   g.rotateX(-Math.PI / 2);
   g.translate(0, 0.008, 0);
   g.computeVertexNormals();

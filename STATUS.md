@@ -166,3 +166,6 @@ Die Web-App lässt sich auf dem Home-Bildschirm installieren (iPhone: Safari →
 
 Service Worker (`sw.js`, erzeugt beim Build): precacht alle Dist-Dateien inklusive Three-Chunk, Texturen, Fonts und WebP. Die Cache-ID ist ein Hash über den gesamten Build – ein neues Deploy aktiviert einen neuen Worker, löscht alte Caches und bleibt nicht auf einem veralteten Stand hängen. `sw.js` selbst wird nicht gecacht. Speicherstand bleibt in `localStorage` (`seifen-save-v1`) und wird vom Worker nicht angefasst. Basis-Pfad `/seifen-schneiden/` (relative URLs, Vite `base: './'`).
 
+Runde Dosenwände nutzen 96 Segmente und behalten die geglätteten Zylinder-Normalen (kein Facetten-Schatten durch `computeVertexNormals` auf nicht-indexierter Geometrie). Die Wandzettel im Laden zeigen bei Sonderaufträgen dasselbe Abzeichen wie die Bestellkarten (Eilig / Geschenk / Groß, Geschenk zusätzlich mit Eckschleife). Leere Freundschafts-Herzen sind als klarer Umriss zu sehen, nicht nur als blasse Fläche.
+
+

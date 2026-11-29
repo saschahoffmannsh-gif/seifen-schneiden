@@ -973,9 +973,9 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
 .ord-book { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
 .ord-book .ic { --b: #f3ecff; --b-l: #faf7ff; --b-d: #9b7ce6; color: var(--ol); }
 
-.oc-hearts { display: flex; gap: 1px; margin-top: 1px; }
-.oc-hearts .ic { width: 11px; height: 11px; color: #ead6e0; }
-.oc-hearts .on { color: var(--pink); filter: drop-shadow(0 1px 0 var(--ol)); }
+.oc-hearts { display: flex; gap: 2px; margin-top: 1px; }
+.oc-hearts .ic { width: 13px; height: 13px; color: #b45a7c; fill: rgba(180, 90, 124, 0.14); stroke-width: 2.15; }
+.oc-hearts .on { color: var(--pink); fill: currentColor; stroke-width: 1.35; filter: drop-shadow(0 1px 0 var(--ol)); }
 .oc-hints { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-start; width: 100%; margin-top: 2px; }
 .oc-hints span {
   padding: 1px 7px 2px; border-radius: 999px; background: rgba(255,255,255,.7);

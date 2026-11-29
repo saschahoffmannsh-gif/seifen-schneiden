@@ -6,12 +6,104 @@
 import * as THREE from 'three';
 import { drawShapeIcon } from './shapes.js';
 import { MIDDLE_SHELF, WALL_Z, SHELF_FRONT_Z } from './setting/wall.js';
+import { KIND_META } from './customers.js';
 
 export const NOTE_COUNT = 3;
 const W = 0.34, H = 0.4;                 // Zettelgröße (Welt-Einheiten)
 const TW = 384, TH = Math.round(TW * H / W);   // höher aufgelöst: Schrift bleibt scharf
 const SERIF = "'Fraunces', Georgia, serif", SANS = "'DM Sans', system-ui, sans-serif";
 const soapRgb = (s) => `rgb(${s.base.map((c) => Math.round(c * 255)).join(',')})`;
+
+const KIND_STYLE = {
+  gift: { fill: ['#ff9ab8', '#e35a86'], ink: '#fff', short: 'Geschenk' },
+  rush: { fill: ['#ffe08a', '#e09a16'], ink: '#392920', short: 'Eilig' },
+  bulk: { fill: ['#e8d2a0', '#a07438'], ink: '#fff', short: 'Großauftrag' },
+};
+
+function drawKindIcon(g, kind, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s / 12, s / 12);
+  g.fillStyle = g.strokeStyle;
+  g.lineWidth = 1.15;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  if (kind === 'rush') {
+    g.beginPath();
+    g.moveTo(1.2, -6.2); g.lineTo(-3.6, 0.6); g.lineTo(0.6, 0.6); g.lineTo(-1.2, 6.2);
+    g.lineTo(3.6, -0.6); g.lineTo(-0.6, -0.6); g.closePath();
+    g.fill();
+  } else if (kind === 'gift') {
+    g.strokeRect(-4.2, -0.4, 8.4, 5.6);
+    g.beginPath(); g.moveTo(0, -0.4); g.lineTo(0, 5.2); g.stroke();
+    g.beginPath();
+    g.moveTo(0, -0.4); g.bezierCurveTo(-5.5, -6.2, -6.2, -0.2, 0, 1.6);
+    g.moveTo(0, -0.4); g.bezierCurveTo(5.5, -6.2, 6.2, -0.2, 0, 1.6);
+    g.stroke();
+  } else if (kind === 'bulk') {
+    g.strokeRect(-4.4, -2.2, 8.8, 7.2);
+    g.beginPath();
+    g.moveTo(-4.4, 0.6); g.lineTo(4.4, 0.6);
+    g.moveTo(-1.5, -2.2); g.lineTo(-1.5, 5);
+    g.moveTo(1.5, -2.2); g.lineTo(1.5, 5);
+    g.moveTo(-3.2, -2.2); g.lineTo(0, -5.2); g.lineTo(3.2, -2.2);
+    g.stroke();
+  }
+  g.restore();
+}
+
+function drawKindBadge(g, kind, w) {
+  const st = KIND_STYLE[kind];
+  if (!st) return;
+  const label = (KIND_META[kind] && KIND_META[kind].short) || st.short;
+  // farbiger Kopfstreifen: aus der Ferne als Eil/Geschenk/Groß lesbar
+  const wash = g.createLinearGradient(0, 0, 0, 70);
+  wash.addColorStop(0, st.fill[0]);
+  wash.addColorStop(0.55, st.fill[0] + '99');
+  wash.addColorStop(1, 'rgba(253,249,241,0)');
+  g.fillStyle = wash;
+  g.fillRect(0, 0, w, 70);
+  if (kind === 'gift') {
+    g.fillStyle = '#e35a86';
+    g.beginPath();
+    g.moveTo(w, 0);
+    g.lineTo(w, 56);
+    g.lineTo(w - 56, 0);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(57,41,32,0.45)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(w, 56);
+    g.lineTo(w - 56, 0);
+    g.stroke();
+  }
+  g.font = `600 15px ${SANS}`;
+  const tw = g.measureText(label).width;
+  const bw = Math.min(w - 24, 28 + tw + 16);
+  const bh = 26;
+  const bx = (w - bw) / 2, by = 20;
+  const grd = g.createLinearGradient(bx, by, bx, by + bh);
+  grd.addColorStop(0, st.fill[0]);
+  grd.addColorStop(1, st.fill[1]);
+  g.fillStyle = grd;
+  g.beginPath();
+  g.roundRect(bx, by, bw, bh, 13);
+  g.fill();
+  g.strokeStyle = 'rgba(57,41,32,0.85)';
+  g.lineWidth = 1.8;
+  g.stroke();
+  g.fillStyle = st.ink;
+  g.strokeStyle = st.ink;
+  drawKindIcon(g, kind, bx + 14, by + bh / 2, 13);
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillStyle = st.ink;
+  g.font = `600 15px ${SANS}`;
+  g.fillText(label, bx + 24, by + bh / 2 + 0.5);
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+}
 const spaced = (g, px) => { if ('letterSpacing' in g) g.letterSpacing = px + 'px'; };
 function rngFor(seed) { let t = seed >>> 0; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
 const XS = [-1.08, -0.27, 0.54];        // Plätze (Bildmitte liegt bei x ~ -0.27)
@@ -96,8 +188,12 @@ export class OrderNotes {
     g.strokeStyle = 'rgba(184,149,93,0.75)'; g.lineWidth = 1.6; g.strokeRect(9, 9, w - 18, h - 18);
     g.strokeStyle = 'rgba(184,149,93,0.4)'; g.lineWidth = 0.8; g.strokeRect(13, 13, w - 26, h - 26);
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    // Kopf: Eyebrow + Name
-    spaced(g, 3); g.fillStyle = '#9a7a52'; g.font = `600 13px ${SANS}`; g.fillText('BESTELLUNG', cx, 40); spaced(g, 0);
+    // Kopf: Eyebrow oder Sonder-Badge (Eil / Geschenk / Groß) + Name
+    if (o.kind && KIND_STYLE[o.kind]) {
+      drawKindBadge(g, o.kind, w);
+    } else {
+      spaced(g, 3); g.fillStyle = '#9a7a52'; g.font = `600 13px ${SANS}`; g.fillText('BESTELLUNG', cx, 40); spaced(g, 0);
+    }
     g.fillStyle = '#392920'; g.font = `italic 500 38px ${SERIF}`;
     g.fillText(o.customer, cx, 82, w - 40);
     // kleines Ornament
