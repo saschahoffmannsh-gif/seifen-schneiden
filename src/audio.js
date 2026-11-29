@@ -2,6 +2,8 @@
 // gefiltertes Rauschen + kurze Resonanzen (Holz, Karton, Keramik, Metall). Keine Synth-Pieptöne.
 // Alles läuft über einen gemeinsamen Bus (sanfter Tiefpass + Kompressor) in ctx.destination –
 // der Ton-Schalter (sound.js) sitzt dahinter und schaltet damit alles stumm.
+import { sound, onSoundChange } from './sound.js';
+
 let ctx = null, bus = null, bright = null, noiseBuf = null;
 
 /** Muss aus einer Nutzer-Geste heraus aufgerufen werden (iOS-Regel). */
@@ -28,6 +30,7 @@ function init(c) {
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   rain = null; slide = null; slideQuiet = 0; voices.length = 0; lastGrain = -1; lastCut = -1; rate = 0; rateT = 0;
+  syncMusic();
 }
 
 /** Nur für Tests/Aufnahmen: eigenen (z. B. Offline-)Kontext verwenden. */
@@ -290,13 +293,16 @@ export function sndSlide(n) {
   slide.bp.frequency.setTargetAtTime(1150 + Math.min(n, 200) * 1.5, now, 0.1);   // mehr Würfel = minimal heller
 }
 
-/** Messer löst eine Reihe: weiches, dumpfes „Schff“ – mit Mindestabstand und Stimmenlimit. */
+/** Messer löst eine Reihe: knackiger, kurzer Schnitt mit leichter Tonhöhen-Variation. */
 export function sndCut() {
   if (!ctx) return;
   const now = ctx.currentTime;
-  if (now - lastCut < 0.09 || !freeVoice(now, 0.13)) return;
+  if (now - lastCut < 0.08 || !freeVoice(now, 0.12)) return;
   lastCut = now;
-  noise({ type: 'bandpass', f: rnd(600, 850), q: 0.8, gain: 0.075, a: 0.016, d: rnd(0.09, 0.12), lp: 1300 });
+  const p = rnd(0.92, 1.08);
+  noise({ type: 'highpass', f: 2800 * p, q: 0.7, gain: 0.055, a: 0.001, d: 0.016, lp: 9000 });
+  noise({ type: 'bandpass', f: rnd(1500, 2300) * p, q: 1.5, gain: 0.085, a: 0.002, d: rnd(0.045, 0.07), lp: 4500 });
+  noise({ type: 'bandpass', f: rnd(520, 780) * p, q: 0.8, gain: 0.045, a: 0.006, d: rnd(0.06, 0.09), lp: 1600 });
 }
 
 /** Kurze Vibration (falls das Gerät es kann). */
@@ -321,3 +327,145 @@ export function sndPop(k = 1, t = 0, up = 0) {
   o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + 0.16);
   noise({ t, type: 'bandpass', f: 900, q: 0.9, gain: 0.012 * k, a: 0.002, d: 0.025, lp: 2000 });
 }
+
+// ---------- SS-26: zusätzliche Spielsounds ----------
+/** Sanftes Ablehnen (falsche Seife im Regal): tiefer, kurzer Dissonanz-Tock, kein Alarm. */
+export function sndBuzz() {
+  if (!ctx) return;
+  const t0 = ctx.currentTime;
+  for (const f of [168, 200]) {
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f * rnd(0.98, 1.02);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.04, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+    o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + 0.17);
+  }
+  noise({ type: 'bandpass', f: 400, q: 1.1, gain: 0.028, a: 0.003, d: 0.07, lp: 900 });
+}
+
+/** Luftiger Wisch (Seife fliegt, Päckchen wird abgeschickt). */
+export function sndWhoosh(k = 1) {
+  if (!ctx) return;
+  noise({ type: 'bandpass', f: 380, f2: 1900, q: 0.55, gain: 0.07 * k, a: 0.035, d: 0.28, lp: 3800 });
+  noise({ t: 0.06, type: 'lowpass', f: 520, f2: 180, gain: 0.03 * k, a: 0.03, d: 0.2 });
+}
+
+/** Öffnen eines Bildschirms: leises Papier/Holz plus ein ganz kleiner, warmer Ton. */
+export function sndOpen() {
+  if (!ctx) return;
+  noise({ type: 'bandpass', f: 1800, q: 1.0, gain: 0.03, a: 0.01, d: 0.08, lp: 3500 });
+  noise({ t: 0.02, type: 'lowpass', f: 700, gain: 0.02, a: 0.02, d: 0.1 });
+  const t0 = ctx.currentTime + 0.04;
+  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = rnd(392, 420);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.028, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+  o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + 0.25);
+}
+
+const STAR_F = [523.25, 659.25, 783.99, 987.77, 1174.66]; // C5 E5 G5 B5 D6, aufsteigend
+/** Bewertungstern: warmer Glockenton, Tonhöhe steigt mit dem Index. */
+export function sndStar(i = 0, t = 0) {
+  if (!ctx) return;
+  const t0 = ctx.currentTime + t;
+  const f = STAR_F[Math.max(0, Math.min(STAR_F.length - 1, i | 0))] * rnd(0.997, 1.003);
+  for (const [r, k, d] of [[1, 1, 0.55], [2.005, 0.28, 0.32], [3.01, 0.1, 0.18]]) {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * r;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.055 * k, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.01 + d);
+    o.connect(g); g.connect(bright || bus); o.start(t0); o.stop(t0 + d + 0.04);
+  }
+}
+
+/** Stufenaufstieg: kurze, warme Fanfare (kein Piepen), ~1 s. */
+export function sndFanfare() {
+  if (!ctx) return;
+  const notes = [261.63, 329.63, 392.0, 523.25, 659.25];
+  notes.forEach((f, i) => {
+    const t = i * 0.11;
+    const t0 = ctx.currentTime + t;
+    for (const [r, k, d] of [[1, 1, 0.45], [2, 0.22, 0.25]]) {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * r * rnd(0.997, 1.003);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.06 * k * (i === notes.length - 1 ? 1.15 : 0.9), t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.012 + d + (i === notes.length - 1 ? 0.25 : 0));
+      o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + d + 0.3);
+    }
+  });
+  // warmer Grundton darunter
+  const t0 = ctx.currentTime;
+  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 130.81;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.035, t0 + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+  o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + 1.0);
+}
+
+/** Freischalten: kurzes Aufleuchten, aufsteigend. */
+export function sndUnlock() {
+  if (!ctx) return;
+  noise({ type: 'highpass', f: 2000, f2: 5000, q: 0.6, gain: 0.03, a: 0.02, d: 0.18, lp: 8000 });
+  sndStar(2, 0.02);
+  sndStar(4, 0.14);
+}
+
+// ---------- optionale, leise Hintergrundmusik (prozedural, aus von Haus aus) ----------
+let mus = null;
+
+function startMusic() {
+  if (!ctx || mus) return;
+  const master = ctx.createGain();
+  master.gain.value = 0.0001;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 1350; lp.Q.value = 0.4;
+  lp.connect(master); master.connect(bus);
+  const pad = ctx.createGain(); pad.gain.value = 0.5; pad.connect(lp);
+  const oscs = [174.61, 261.63, 349.23].map((f, i) => {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+    const g = ctx.createGain(); g.gain.value = i === 1 ? 0.28 : 0.18;
+    o.connect(g); g.connect(pad); o.start();
+    return o;
+  });
+  const now = ctx.currentTime;
+  master.gain.exponentialRampToValueAtTime(0.032, now + 2.4);
+  const scale = [174.61, 220, 261.63, 293.66, 329.63, 349.23];
+  let dead = false;
+  const pluck = () => {
+    if (dead || !ctx) return;
+    const t0 = ctx.currentTime;
+    const f = scale[(Math.random() * scale.length) | 0];
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * 2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.012, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
+    o.connect(g); g.connect(lp); o.start(t0); o.stop(t0 + 0.8);
+    mus.timer = setTimeout(pluck, 1800 + Math.random() * 1600);
+  };
+  mus = { master, oscs, timer: setTimeout(pluck, 1600), stop() { dead = true; } };
+}
+
+function stopMusic() {
+  if (!mus) return;
+  const m = mus; mus = null;
+  m.stop();
+  clearTimeout(m.timer);
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  try {
+    m.master.gain.cancelScheduledValues(now);
+    m.master.gain.setValueAtTime(Math.max(0.0001, m.master.gain.value), now);
+    m.master.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+  } catch { /* schon zu */ }
+  setTimeout(() => {
+    for (const o of m.oscs) try { o.stop(); } catch { /* schon */ }
+    try { m.master.disconnect(); } catch { /* schon */ }
+  }, 700);
+}
+
+function syncMusic() {
+  if (sound.on && sound.music) startMusic();
+  else stopMusic();
+}
+onSoundChange(syncMusic);
+

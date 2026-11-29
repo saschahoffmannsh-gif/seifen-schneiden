@@ -2,7 +2,7 @@
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
 import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
 import { isSortUnlocked, sortPrice, sortLevel } from './progress.js';
-import { sndDrawer, sndWood, haptic } from './audio.js';
+import { sndDrawer, sndWood, sndBuzz, haptic } from './audio.js';
 import cabinetUrl from './assets/shelf/cabinet-12col.webp';
 import cabinetMeta from './assets/shelf/cabinet-12col.json';
 
@@ -258,7 +258,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     } else {
       // sanft ablehnen: Seife wackelt kurz, Hinweis erscheint, nichts wird genommen
       wrong.set(id, performance.now());
-      sndWood(0, 0.4); haptic(5);
+      sndBuzz(); haptic([12, 40, 16]);
       updatePickHint('Die brauchst du nicht');
       clearTimeout(flashT); flashT = setTimeout(() => updatePickHint(), 1500);
     }

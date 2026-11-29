@@ -851,3 +851,45 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
   40% { box-shadow: inset 0 0 0 3px rgba(255,255,255,.9), inset 0 -7px 0 rgba(255,176,90,.16), 0 0 28px 8px rgba(255, 220, 90, .55), var(--sh-3); }
   100% { box-shadow: inset 0 0 0 3px rgba(255,255,255,.9), inset 0 -7px 0 rgba(255,176,90,.16), var(--sh-3); }
 }
+
+
+/* ---------- SS-26 Spielgefühl (Overlay, keine Layout-Änderung) ---------- */
+#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
+#fx-layer .fx-coin {
+  position: absolute; width: 28px; height: 28px; margin: 0;
+  animation: fxCoin .55s cubic-bezier(.2,.7,.2,1) both;
+  animation-delay: var(--d, 0s);
+}
+@keyframes fxCoin {
+  0% { transform: translate(-50%, -50%) scale(.6); opacity: 0; }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+  100% { transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(.7); opacity: .15; }
+}
+#fx-layer .fx-spark {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%;
+  margin: 0; pointer-events: none;
+  animation: fxSpark .7s ease-out both;
+  animation-delay: var(--d, 0s);
+  box-shadow: 0 0 0 1.5px rgba(60, 30, 20, .25);
+}
+@keyframes fxSpark {
+  0% { transform: translate(-50%, -50%) scale(.2); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.4); opacity: 0; }
+}
+#fx-layer .fx-streak {
+  position: absolute; left: 50%; height: 7px; border-radius: 6px;
+  background: linear-gradient(90deg, transparent, #fff8e8 40%, #ffd27a 80%, transparent);
+  filter: blur(0.4px);
+  animation: fxStreak .55s ease-out both;
+  animation-delay: var(--d, 0s);
+  transform: translate(-50%, -50%) scaleX(var(--dir, 1));
+}
+@keyframes fxStreak {
+  0% { transform: translate(-50%, -50%) scaleX(calc(var(--dir, 1) * .2)); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dir, 1) * 42vw), -50%) scaleX(var(--dir, 1)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fx-layer .fx-coin, #fx-layer .fx-spark, #fx-layer .fx-streak { animation: none; display: none; }
+}

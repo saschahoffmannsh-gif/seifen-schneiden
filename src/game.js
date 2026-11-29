@@ -14,7 +14,8 @@ import * as THREE from 'three';
 import { BLOCK, BOWL, CUBE, CUT, OVEN_SECONDS, BLOCK_BASE_Y, SLICES, MOULD_CUBES, PCT_PER_SLICE } from './config.js';
 import { SOAP_BY_ID } from './soaps.js';
 import { makeMarbleTexture } from './marble.js';
-import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndFabric, sndCoins, sndCreak, sndSlide, haptic } from './audio.js';
+import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, haptic } from './audio.js';
+import { fx } from './fx.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
 import { PKG, TABLE_SPOT, PKG_SHELF_SCALE, SHADOW_SOAP, SHADOW_LID, MULTI, multiPose } from './packages.js';
 import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y } from './setting/wall.js';
@@ -470,12 +471,14 @@ export class Game {
     const soap = this.shelf.soaps[slot];
     if (this.slicesLeft(soap.id) <= 0) {
       this.ui.hint(`${soap.name} ist aufgebraucht`);
+      sndBuzz(); haptic([12, 40, 16]);
       return;
     }
     this.state = 'flying';
     this.ui.actions([]);
     this.ui.hint('');
     haptic(8);
+    sndWhoosh(0.7);
     this.shelf.launch(slot, () => this.startCutting(soap));
   }
 
@@ -497,6 +500,7 @@ export class Game {
     this.sliceProgress = 0; this.cutRaw = -1; this.returning = false; this.slicesCut = 0;
     this.loose.blockTop = -1; // Würfel fallen vorne weg, keine Kollision mit der Blockoberseite nötig
     haptic(8);
+    sndThump(0.35);
   }
 
   /**
@@ -528,7 +532,7 @@ export class Game {
     this.ui.actions([]);
     this.refreshMix();
     const p = Math.round(this.pcts[soap.id] || 0);
-    if (used) { this.confetti.burst(0, BLOCK_BASE_Y + 0.2, 0.3, 60); this.ui.popup(`${soap.emoji} ${p} %`); }
+    if (used) { this.confetti.burst(0, BLOCK_BASE_Y + 0.2, 0.3, 80); this.ui.popup(`${soap.emoji} ${p} %`); fx.shake(0.03, 0.16); if (this.bowl) fx.punch(this.bowl, 0.06, 0.22); }
     sndThump(0.5); haptic(20);
     const list = this.shelfSorts();
     this.shelf.setSoaps(list, this.shelfFracs()); this.updateShelfSupply(list);
@@ -1095,11 +1099,14 @@ export class Game {
     const from = this.lidK ?? 0;
     if (from === to) { then && then(); return; }
     this.stBusy = true;
-    this.play(0.45, (e) => this.setLidOpen(from + (to - from) * e), () => {
+    const bounce = to === 1
+      ? (t) => (t < 0.72 ? (t / 0.72) * 1.12 : 1.12 + (1 - 1.12) * (1 - (1 - (t - 0.72) / 0.28) ** 2))
+      : undefined;
+    this.play(to === 1 ? 0.52 : 0.45, (e) => this.setLidOpen(from + (to - from) * e), () => {
       this.stBusy = false;
-      if (to === 1) { sndLid(); haptic(15); }
+      if (to === 1) { sndLid(); haptic(15); fx.shake(0.018, 0.12); }
       then && then();
-    });
+    }, bounce);
   }
 
   /** Geschenktheke bereit für Eingaben (keine Animation läuft). */
@@ -1663,6 +1670,11 @@ export class Game {
   sendPackage(dir, x0) {
     this.state = 'sending';
     this.ui.hint('');
+    sndWhoosh(1);
+    haptic([16, 30, 24]);
+    fx.shake(0.035, 0.22);
+    fx.whoosh(dir);
+    this.confetti.burst(TABLE_SPOT.pkg.x, 0.55, TABLE_SPOT.pkg.z, 150);
     const i = this.pkgSlot, x1 = dir * 5;
     this.play(0.45, (e) => {
       _a.copy(TABLE_SPOT.pkg); _a.x = x0 + (x1 - x0) * e;
@@ -1698,6 +1710,11 @@ export class Game {
         this.soapStars = [];
         this.ui.setCoins(this.coins, true);
         sndCoins(); haptic(20);
+        {
+          const W = window.innerWidth, H = window.innerHeight;
+          _t.copy(TABLE_SPOT.pkg).project(this.camera);
+          fx.coinFly((_t.x + 1) / 2 * W, (1 - _t.y) / 2 * H, Math.min(8, 3 + (total / 25 | 0)));
+        }
         if (!stars.length) this.ui.popup(fs.length > 1 ? `+${total} 🪙 für ${fs.length} Seifen` : db > 0 ? `+${total} 🪙 (Deko +${db})` : `+${total} 🪙`);
         const gifts = giftShapes(save.done);
         if (gifts.length) setTimeout(() => { sndStack(3); this.ui.popup(`Neue Form geschenkt: ${gifts.map((g) => g.name).join(', ')}`); }, 1300);
@@ -1911,7 +1928,7 @@ export class Game {
           const depth = Math.max(0, raw);
           this.sliceProgress = depth >= 0.985 ? 1 : Math.max(this.sliceProgress, depth);
           const n = this.block.cutTo(this.sliceProgress >= 1 ? 1 : raw, this.onCube, lead);
-          if (n) { sndCut(); haptic(5); }
+          if (n) this.cutFeel(false);
           if (this.sliceProgress >= 1) this.completeSlice();
         }
       }
@@ -1982,10 +1999,21 @@ export class Game {
     this.stPos.copy(this.stLook).addScaledVector(_camDir, d2);
   }
 
+  /** Schnitt-Feeling: knackiger Ton, Vibration, Staub, leichtes Wackeln. */
+  cutFeel(strong) {
+    sndCut();
+    haptic(strong ? 12 : 5);
+    fx.shake(strong ? 0.02 : 0.01, strong ? 0.11 : 0.07);
+    const s = this.block && this.block.soap, c = (s && s.base) || [1, 0.55, 0.7];
+    if (this.knife) this.knife.getWorldPosition(_t);
+    else _t.set(0, 0.9, 0.2);
+    fx.dust(_t.x, _t.y, _t.z, c, strong ? 26 : 14);
+  }
+
   completeSlice() {
     const done = this.block.finishSlice(this.onCube);
     this.slicesCut++;
-    sndCut(); haptic(12);
+    this.cutFeel(true);
     if (this.slicesCut === 1) this.ui.hint('');
     if (this.slicesCut % 2 === 0 || done) this.ui.popup();
     if (done) { this.stopCutting(); return; }

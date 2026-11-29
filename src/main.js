@@ -21,6 +21,8 @@ import { ShelfSoaps } from './shelfSoaps.js';
 import { Packages } from './packages.js';
 import { BOWL } from './config.js';
 import { unlockAudio, sndTick, sndPop } from './audio.js';
+import { sound } from './sound.js';
+import { fx } from './fx.js';
 import { PHYS } from './config.js';
 import { createBlockMaterial, createLooseMaterial } from './soapMaterial.js';
 
@@ -47,6 +49,7 @@ const confetti = new Confetti(view.scene);
 const shelfSoaps = new ShelfSoaps(view.scene);
 const packages = new Packages(view.scene);
 const game = new Game(view, ui, input, block, loose, createKnife(), confetti, shelfSoaps, packages);
+fx.init(view.scene, view.camera);
 
 // Bestell-Zettel unter die Schale legen: Unterkante der Schale auf den Bildschirm projizieren
 // (nur beim Start und bei Größenänderung, nicht pro Frame)
@@ -64,6 +67,9 @@ function layoutUI() {
 layoutUI();
 window.addEventListener('resize', layoutUI);
 window.__game = game; // für Tests/Debugging
+window.__sound = sound;
+window.__fx = fx;
+window.__audio = { unlockAudio };
 window.__barsNeeded = barsNeeded;   // Tests: Stücke je Sorte für einen Auftrag
 window.__makeOrder = makeOrder;   // Tests: Auftrag mit keys/mix/sorts (auch neue Sorten) und fester Seifenzahl
 window.__progress = progress;
@@ -120,6 +126,7 @@ function frame(now) {
   if (steps === PHYS.maxSteps) acc = 0;
   loose.flush();
   confetti.update(dt);
+  fx.update(dt, view.camera);
 
   if (!ui.sceneCovered() && !(window.__menu && window.__menu.covers())) view.renderer.render(view.scene, view.camera);   // Schrank im Vollbild: Szene sparen
 

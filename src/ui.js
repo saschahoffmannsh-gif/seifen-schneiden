@@ -2,7 +2,8 @@
 
 import { soapCss } from './cabinet.js';
 import { soapThumb } from './soapLooks.js';
-import { sndCoins, sndPop, sndStack } from './audio.js';
+import { sndCoins, sndPop, sndStack, sndStar, sndFanfare, sndUnlock, haptic } from './audio.js';
+import { fx } from './fx.js';
 import { shapeIconURL } from './shapes.js';
 import { ICON, rich, buttonLabel } from './icons.js';
 import { avatarStyle } from './avatars.js';
@@ -200,7 +201,7 @@ export function createUI() {
       btn.disabled = !enough;
       btn.innerHTML = rich(!it.cost ? (o.verb || 'Nehmen') : enough ? `${o.verb || 'Freischalten'} für ${it.cost} 🪙` : `Zu wenig Münzen · ${it.cost} 🪙`);
       const close = () => { root.classList.remove('open'); btn.onclick = null; root.onclick = null; };
-      btn.onclick = () => { if (buy()) { if (it.cost) sndCoins(false); close(); } };
+      btn.onclick = () => { if (buy()) { if (it.cost) sndCoins(false); sndUnlock(); fx.sparkle(root, 20); haptic(18); close(); } };
       $('unlock-close').onclick = close;
       root.onclick = (e) => { if (e.target === root) close(); };
       root.classList.add('open');
@@ -391,7 +392,8 @@ export function createUI() {
       root.classList.remove('order');
       // Sterne ploppen nacheinander auf (mit Funkeln) – je Stern ein weicher Plopp
       $('q-stars').innerHTML = [0, 1, 2].map((k) => `<span class="qs ${k < q.stars ? 'on' : 'off'}" style="--d:${(0.35 + k * 0.32).toFixed(2)}s">${ICON.star}</span>`).join('');
-      for (let k = 0; k < q.stars; k++) sndPop(0.8, 0.35 + k * 0.32 + 0.2, k + 1);
+      for (let k = 0; k < q.stars; k++) sndStar(k, 0.35 + k * 0.32 + 0.2);
+      setTimeout(() => fx.sparkle($('q-stars'), 14 + q.stars * 4), 400);
       $('q-banner').textContent = q.stars === 3 ? 'Perfekt' : q.stars === 2 ? 'Sehr schön' : 'Geschafft';
       $('q-title').textContent = `Mischung ${q.accuracy} % genau`;
       $('q-rows').innerHTML = q.rows.map((r) => `<div class="q-row"><span>${rich(r.label)}</span><b class="${r.cls || ''}">${rich(r.value)}</b></div>`).join('');
@@ -401,7 +403,8 @@ export function createUI() {
     showRating(r) {
       const root = $('quality'), n = Math.max(1, Math.min(5, Math.round(r.avg)));
       $('q-stars').innerHTML = [0, 1, 2, 3, 4].map((k) => `<span class="qs ${k < n ? 'on' : 'off'}" style="--d:${(0.3 + k * 0.2).toFixed(2)}s">${ICON.star}</span>`).join('');
-      for (let k = 0; k < n; k++) sndPop(0.8, 0.3 + k * 0.2 + 0.2, Math.min(3, k + 1));
+      for (let k = 0; k < n; k++) sndStar(k, 0.3 + k * 0.2 + 0.2);
+      setTimeout(() => fx.sparkle($('q-stars'), 16 + n * 3), 350);
       $('q-banner').textContent = n >= 5 ? 'Begeistert!' : n >= 4 ? 'Sehr zufrieden' : n >= 3 ? 'Zufrieden' : 'Naja …';
       $('q-title').textContent = `${r.customer || 'Kundschaft'} bewertet: ${(Math.round(r.avg * 2) / 2).toLocaleString('de-DE')} von 5`;
       $('q-rows').innerHTML = r.rows.map((x) => `<div class="q-row"><span>${rich(x.label)}</span><b class="${x.cls || ''}">${rich(x.value)}</b></div>`).join('');
@@ -435,8 +438,9 @@ export function createUI() {
       $('lu-ok').onclick = close;
       root.onclick = (e) => { if (e.target === root) close(); };
       root.classList.add('open');
-      try { sndStack(4); } catch { /* optional */ }
-      for (let k = 0; k < Math.min(3, Math.max(1, names.length)); k++) sndPop(0.85, 0.2 + k * 0.16, k + 1);
+      try { sndFanfare(); haptic([20, 40, 20, 40, 45]); } catch { /* optional */ }
+      setTimeout(() => fx.sparkle(root.querySelector('.lu-card') || root, 28), 120);
+      for (let k = 0; k < Math.min(3, Math.max(1, names.length)); k++) sndStar(k + 1, 0.55 + k * 0.14);
       clearTimeout(this._luT);
       this._luT = setTimeout(close, 7200);
     },

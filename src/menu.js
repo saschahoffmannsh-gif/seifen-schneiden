@@ -9,7 +9,7 @@ import { PACKAGE_TYPES } from './decor.js';
 import { DECO_ITEMS } from './decoItems.js';
 import { ADDITIVES } from './additives.js';
 import { SOAP_SHAPES } from './shapes.js';
-import { sndWood } from './audio.js';
+import { sndWood, sndOpen } from './audio.js';
 import { createStartScene } from './startscene.js';
 import icoOrders from './assets/home/orders.webp';
 import icoShelf from './assets/home/shelf.webp';
@@ -33,7 +33,7 @@ function hasProgress() {
   } catch { return false; }
 }
 
-function openModal(id) { const m = $(id); m.classList.add('open'); }
+function openModal(id) { const m = $(id); m.classList.add('open'); sndOpen(); }
 function closeModal(id) { $(id).classList.remove('open'); }
 
 export function createMenu({ getCoins, board = null, rooms = null }) {
@@ -312,7 +312,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     placeSoaps();
     clearTimeout(stopT);
     if (!home) scene3d.start();
-    requestAnimationFrame(() => { start.classList.add('open'); openedAt = performance.now(); });
+    requestAnimationFrame(() => { start.classList.add('open'); openedAt = performance.now(); sndOpen(); });
   }
   function hide() {
     started = true;
@@ -328,8 +328,16 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     b.classList.toggle('on', sound.on);
     b.setAttribute('aria-checked', String(sound.on));
     $('set-sound-ic').innerHTML = sound.on ? ICON.soundOn : ICON.soundOff;
+    const m = $('set-music');
+    if (m) {
+      m.classList.toggle('on', sound.music);
+      m.setAttribute('aria-checked', String(sound.music));
+      const ic = $('set-music-ic');
+      if (ic) ic.innerHTML = sound.music ? ICON.musicOn : ICON.musicOff;
+    }
   }
   $('set-sound').onclick = () => { sound.on = !sound.on; syncSound(); if (sound.on) sndWood(); };
+  $('set-music').onclick = () => { sound.music = !sound.music; syncSound(); if (sound.music && sound.on) sndWood(0, 0.6); };
   $('set-reset').onclick = () => openModal('confirm');
   $('confirm-no').onclick = () => closeModal('confirm');
   $('confirm-yes').onclick = () => {
