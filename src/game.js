@@ -19,7 +19,7 @@ import { fx } from './fx.js';
 import { moodHtml } from './ui.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
 import { PKG, TABLE_SPOT, PKG_SHELF_SCALE, SHADOW_SOAP, SHADOW_LID, MULTI, multiPose } from './packages.js';
-import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y } from './setting/wall.js';
+import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y, SHELF_VIEW_X } from './setting/wall.js';
 import { OrderNotes, NOTE_COUNT } from './orderNotes.js';
 import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded } from './orders.js';
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
@@ -1011,9 +1011,11 @@ export class Game {
   /** Fertige Seifen stehen aufrecht auf dem mittleren Wandbrett (Küche und Geschenktheke gleich). */
   soapShelf(j, n, out, q) {
     const N = Math.max(1, n | 0);
-    const sc = N >= 4 ? 0.56 : N === 3 ? 0.6 : 0.66;
-    const len = 1.0 * sc, faceH = 0.66 * sc, pitch = len + 0.16;
-    out.set((j - (N - 1) / 2) * pitch, MIDDLE_SHELF.y + faceH / 2 + 0.014, SHELF_Z + 0.05);
+    const sc = N >= 5 ? 0.5 : N >= 4 ? 0.56 : N === 3 ? 0.6 : 0.66;
+    const len = 1.0 * sc, faceH = 0.66 * sc, pitch = len + (N >= 4 ? 0.12 : 0.16);
+    // Nur sichtbare Stücke zählen und in der Bildmitte ausrichten, sonst wandert die Reihe nach
+    // rechts aus dem Rahmen (leere Plätze für unfertige Seifen haben das vorher ausgelöst).
+    out.set(SHELF_VIEW_X + (j - (N - 1) / 2) * pitch, MIDDLE_SHELF.y + faceH / 2 + 0.014, SHELF_Z + 0.05);
     out.w = sc;
     if (q) q.setFromAxisAngle(_side, -Math.PI / 2);
     return out;
@@ -1027,7 +1029,7 @@ export class Game {
   layoutKitchenShelf(animate = false, skipSupply = -1) {
     const o = this.order;
     const done = ((o && o.finished) || []).filter((f) => f && f.mesh && !f.inBox);
-    const reserved = Math.max(done.length, (o && o.items && o.items.length) || 0, 1);
+    const reserved = done.length;
     const list = (this.shelf && this.shelf.soaps) || [];
     const fly = this.shelf ? this.shelf.fly : -1;
     const back = this.shelf ? this.shelf.back : -1;
@@ -1042,7 +1044,7 @@ export class Game {
         else if (i !== fly && i !== back && i !== skipSupply) this.shelf.hide(i);
       }
     }
-    const n = reserved + supplyIdx.length;
+    const n = Math.max(1, reserved + supplyIdx.length);
     if (this.shelf && this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
     done.forEach((f, j) => {
       const h = this.soapShelf(j, n, f.home = f.home || new THREE.Vector3(), _qq);

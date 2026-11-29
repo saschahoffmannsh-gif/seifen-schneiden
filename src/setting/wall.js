@@ -33,6 +33,8 @@ const SHELF_D = 0.36, SHELF_T = 0.07;
 export const SHELF_Z = WALL_Z + SHELF_D * 0.5;  // Mitte der Bretttiefe
 // Wandschrank mit Türen über dem obersten Brett: im Spiel ist nur der untere Teil zu sehen
 export const CABINET = { x: -0.27, w: 2.9, bottom: 2.98, h: 1.7, d: 0.42 };
+// Bildmitte der Küchenkamera auf dem mittleren Brett (Kamera steht leicht rechts, Blickziel x=0)
+export const SHELF_VIEW_X = -0.27;
 // Deko-Einstiege auf dem unteren Brett (sichtbarer Bereich): eine Sache je Deko-Gruppe
 export const DECO_SPOTS = ['perlen', 'blueten', 'baender', 'anhaenger', 'siegel', 'natur']
   .map((group, k) => ({ group, x: -1.6 + k * 0.54 }));
