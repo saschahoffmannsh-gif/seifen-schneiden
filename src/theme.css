@@ -919,3 +919,12 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
 @media (prefers-reduced-motion: reduce) {
   #fx-layer .fx-coin, #fx-layer .fx-spark, #fx-layer .fx-streak { animation: none; display: none; }
 }
+
+
+/* SS-28: Sprechblase im Manufaktur-Look */
+#guide .g-bubble { background: linear-gradient(180deg, #fffdf8 0%, #f3e8ff 100%) !important; }
+#guide .g-name { font: 400 17px/1 var(--f-display); color: var(--ol); }
+#guide .g-msg { font: 500 14.5px/1.25 var(--f-body); color: var(--ink-2); }
+#guide .g-skip { font: 600 12.5px var(--f-body); }
+#guide #guide-next { --b: var(--mint); --b-l: var(--mint-l); --b-d: var(--mint-d); --b-e: var(--mint-e); }
+#settings #set-tutorial { font-size: 13px; padding: 6px 10px; white-space: nowrap; }

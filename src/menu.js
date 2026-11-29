@@ -118,7 +118,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       busy = true; el.classList.add('done');
       animateTo(1, 110, easeOut, () => {
         scene3d.finish();
-        setTimeout(() => { goHome(); }, 750);   // kurz den fallenden Würfeln zusehen, dann ins Hauptmenü
+        setTimeout(() => { goHome(); if (window.__tutorial && window.__tutorial.onHome) window.__tutorial.onHome(); }, 750);
       });
     }
     el.addEventListener('pointerdown', (e) => {
@@ -342,6 +342,11 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   $('set-sound').onclick = () => { sound.on = !sound.on; syncSound(); if (sound.on) sndWood(); };
   $('set-music').onclick = () => { sound.music = !sound.music; syncSound(); if (sound.music && sound.on) sndWood(0, 0.6); };
   $('set-reset').onclick = () => openModal('confirm');
+  const tutBtn = $('set-tutorial');
+  if (tutBtn) tutBtn.onclick = () => {
+    closeModal('settings');
+    if (window.__tutorial && window.__tutorial.replay) window.__tutorial.replay();
+  };
   $('confirm-no').onclick = () => closeModal('confirm');
   $('confirm-yes').onclick = () => {
     try { localStorage.removeItem(SAVE_KEY); } catch { /* egal */ }
@@ -380,7 +385,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   else show();
 
   return {
-    show, hide, refresh: refreshStart,
+    show, hide, refresh: refreshStart, goHome, openOrders, openShelf, closeOrders, closeShelf, toast,
     get open() { return start.classList.contains('open'); },
     /** Startbildschirm deckt das Spiel komplett ab (nach dem Einblenden) -> Spielszene nicht rendern. */
     covers() { return start.classList.contains('open') && performance.now() - openedAt > 600; },

@@ -24,6 +24,7 @@ import { BOWL } from './config.js';
 import { unlockAudio, sndTick, sndPop } from './audio.js';
 import { sound } from './sound.js';
 import { fx } from './fx.js';
+import { tutorial, initTutorial } from './tutorial.js';
 import { PHYS } from './config.js';
 import { createBlockMaterial, createLooseMaterial } from './soapMaterial.js';
 
@@ -102,6 +103,8 @@ window.__menu = createMenu({
     } },
 });
 game.onRoomDone = () => window.__menu.show();
+window.__tutorial = tutorial;
+initTutorial();
 window.__decoItems = DECO_ITEMS;
 window.__additives = ADDITIVES;
 

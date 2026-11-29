@@ -65,3 +65,11 @@ Die Schleife bleibt freiwillig (+½, wie bisher). Die Karte zeigt eine kurze Auf
 Münzen und Erfahrung skalieren weiter über die Sterne: Lohn wie oben plus Trinkgeld plus Karton/Deko; XP unverändert `10 + 8 × Sterne + 5 × (Seifen−1)` (SS-23).
 
 Ein typischer erster Auftrag mit vernünftiger Sorgfalt (höchstens eine Scheibe daneben, unter etwa fünf Minuten Arbeitszeit, auch ohne Schleife) landet bei 4,5–5 Sternen. Wer exakt mischt und flink bleibt, bekommt zusätzlich Trinkgeld.
+
+## SS-28 – Geführter erster Auftrag
+
+Neue Spielstände und ein Neustart ohne erledigte Aufträge starten nach dem Einführungs-Schieben eine Führung durch die ganze Runde (Vanille 60 % / Erdbeere 40 %). Speicher mit mindestens einem abgeschlossenen Auftrag überspringen sie automatisch (`tutorialDone`: explizites Flag, sonst `done > 0`). Unter Einstellungen gibt es **Tutorial wiederholen** (setzt den Lern-Auftrag neu auf, das Erledigt-Flag bleibt bis zum Abschluss oder Überspringen).
+
+Lina (Kunden-Avatar im gleichen Stil) führt mit kurzen Sprechblasen, einem pulsierenden Zeiger und einem abgedunkelten Spotlight. Nur die markierte Aktion gilt; **Tutorial überspringen** bleibt immer erreichbar. Driftet der Zustand, springt die Führung zum passenden Schritt zurück. Die Kundengeduld steht während der Führung still. Blasen-Plopp und Schritt-Abschluss nutzen die SS-26-Klänge.
+
+Schritte: Willkommen → Bestellungen → Auftrag annehmen → Seifenregal → Vanille → Erdbeere → Seife im Wandregal → Balken/Perfekt erklären → Vanille schneiden → Erdbeere tippen → Erdbeere schneiden → Schmelzen → Warten → Aus der Form → Klassische Form → Note → Fertig → Zum Menü → Verpacken → Schachtel → Schachtel wählen → Seife ins Päckchen → Deckel → optionale Schleife (+½ Stern) → Wegwischen → Bewertungs-Aufschlüsselung und Münzen/XP.

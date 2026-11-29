@@ -305,6 +305,7 @@ export class Game {
 
   /** Arbeitszeit zählt nur in Küche und an der Geschenktheke, nicht im Menü. */
   shouldTickPatience() {
+    if (typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active) return false;
     if (!this.order) return false;
     if (this.state === 'choose' || this.state === 'sending' || this.state === 'failed' || this.state === 'waiting') return false;
     if (typeof document !== 'undefined' && document.body.classList.contains('menu-open')) return false;
@@ -939,7 +940,7 @@ export class Game {
     this.finishSoap();
     this.toWaiting();
     sndCardboard(0.6); haptic(10);
-    this.onRoomDone && this.onRoomDone();
+    if (!(typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active)) this.onRoomDone && this.onRoomDone();
   }
 
   /** Küche gesperrt, solange der fertige Auftrag auf die Verpackung wartet. */
@@ -1242,7 +1243,9 @@ export class Game {
   }
 
   stationOption(x) {
-    if (!this.stIdle()) return;
+    // Schachtel-Wahl schon während der kurzen Einblendung erlauben (sonst fühlt sich ein früher Tipp tot an)
+    const boxPick = x && x.kind === 'pkg' && this.stStep === 'box' && !this.stBusy;
+    if (!this.stIdle() && !boxPick) return;
     if (x.locked) {
       this.ui.openUnlock(x, this.coins, () => this.buy(x.cost, (x.kind === 'pkg' ? 'pkg:' : 'deco:') + x.id, () => {
         if (x.kind === 'pkg') x.type.unlocked = true; else x.item.unlocked = true;
@@ -1496,6 +1499,47 @@ export class Game {
     }
     return { x0, y0, x1, y1, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
   }
+
+  /** Bildschirm-Rechteck einer Welt-Box (für das Tutorial). */
+  projectBox(box) {
+    if (!box || box.isEmpty()) return null;
+    const W = window.innerWidth, H = window.innerHeight;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let k = 0; k < 8; k++) {
+      _t.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(this.camera);
+      const px = (_t.x + 1) / 2 * W, py = (1 - _t.y) / 2 * H;
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+    }
+    return { left: x0, top: y0, width: x1 - x0, height: y1 - y0, right: x1, bottom: y1, x0, y0, x1, y1 };
+  }
+  shelfSoapRect(id) {
+    if (!this.shelf) return null;
+    const i = this.shelf.soaps.findIndex((s) => s && s.id === id);
+    if (i < 0 || !this.shelf.home[i]) return null;
+    const h = this.shelf.home[i], sc = this.shelf.hs[i] || 0.5;
+    const hw = 0.52 * sc, hh = 0.38 * sc, hd = 0.36 * sc;
+    const box = new THREE.Box3(
+      new THREE.Vector3(h.x - hw, h.y - hh, h.z - hd),
+      new THREE.Vector3(h.x + hw, h.y + hh, h.z + hd),
+    );
+    return this.projectBox(box);
+  }
+  finishedSoapRect() {
+    const fs = (this.stSoaps || []).find((f) => f && f.mesh && !f.inBox) || (this.stSoaps || [])[0];
+    if (!fs || !fs.mesh) return null;
+    const box = new THREE.Box3().setFromObject(fs.mesh);
+    return this.projectBox(box);
+  }
+  pkgScreenRect() {
+    const r = (this.focusRects() || []).find((x) => x.name === 'paeckchen');
+    if (!r) return null;
+    return { left: r.x0, top: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0, right: r.x1, bottom: r.y1 };
+  }
+  lidScreenRect() {
+    if (this.pkgSlot < 0) return null;
+    const r = this.lidRect();
+    return { left: r.x0, top: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0, right: r.x1, bottom: r.y1 };
+  }
   hitLid(e) {
     const r = this.lidRect(), pad = 16;
     return e.clientX > r.x0 - pad && e.clientX < r.x1 + pad && e.clientY > r.y0 - pad && e.clientY < r.y1 + pad;
@@ -1745,6 +1789,7 @@ export class Game {
   sendPackage(dir, x0) {
     this.state = 'sending';
     this.ui.hint('');
+    if (typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active) this.rateHold = 120000;
     sndWhoosh(1);
     haptic([16, 30, 24]);
     fx.shake(0.035, 0.22);
@@ -1823,7 +1868,8 @@ export class Game {
     clearTimeout(this.roomT);
     // SS-18: Bewertungskarte stehen lassen (Antippen = weiter), dann Menü;
     // SS-23: bei Stufenaufstieg folgt die Feier über dem Menü.
-    const go = () => {
+    const go = (e) => {
+      if (typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active) return;
       clearTimeout(this.roomT);
       removeEventListener('pointerdown', go, true);
       this.ui.showQuality(null);

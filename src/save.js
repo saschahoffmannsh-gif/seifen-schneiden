@@ -40,6 +40,16 @@ export const save = {
     const r = data.rating && typeof data.rating === 'object' ? data.rating : { sum: 0, n: 0 };
     r.sum += Math.max(1, Math.min(5, stars)); r.n += 1; data.rating = r; this.flush();
   },
+  /**
+   * SS-28: Tutorial erledigt. Fehlendes Feld: alte Stände mit fertigen Aufträgen
+   * zählen als erledigt und überspringen die Führung automatisch.
+   */
+  get tutorialDone() {
+    if (data.tutorial === true) return true;
+    if (data.tutorial === false) return false;
+    return (data.done || 0) > 0;
+  },
+  set tutorialDone(v) { data.tutorial = !!v; this.flush(); },
   flush() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* privat-Modus: egal */ } },
 };
 

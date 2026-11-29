@@ -91,6 +91,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
   let pills = [];
   let seen = new Map(), pops = [], isVorrat = false;
   // Auswahl-Modus (SS-21 Ablauf): mit aktiver Bestellung tippt man die gesuchten Seifen an
+  const soapRects = new Map();
   let pick = null, chosen = new Set(), completing = 0, wrong = new Map(), flashT = 0, downX = 0, downY = 0, downT = 0, moved = 0;
   const reveals = new Map(); // id -> startTime
   const hintSpan = () => document.querySelector('#shelf-hint span');
@@ -379,6 +380,13 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
         const soapH = (img.height / img.width) * soapW;
         let sx = cell.cx * scale - camX - soapW / 2;
         let sy = bandY + cell.floorY * scale - soapH - 10;
+        {
+          const box = canvas.getBoundingClientRect();
+          soapRects.set(p.soap.key, {
+            left: box.left + sx, top: box.top + sy, width: soapW, height: soapH,
+            right: box.left + sx + soapW, bottom: box.top + sy + soapH,
+          });
+        }
         if (pick) {
           const wt = wrong.get(p.soap.id);
           if (wt != null) { const a = (performance.now() - wt) / 420; if (a < 1) sx += Math.sin(a * 22) * 6 * (1 - a); else wrong.delete(p.soap.id); }
@@ -490,6 +498,28 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
         locked: !isSortUnlocked(key),
       };
     },
+    screenRect(key) {
+      const hit = soapRects.get(key);
+      if (hit && hit.width > 2) return { ...hit };
+      const p = placed.find((x) => x.soap.key === key);
+      if (!p || !canvas) return null;
+      const box = canvas.getBoundingClientRect();
+      const cell = p.cell;
+      const cellW = (cell.x1 - cell.x0) * scale;
+      const soapW = cellW * 0.84;
+      const soapH = soapW * 0.72;
+      const sx = cell.cx * scale - camX - soapW / 2;
+      const sy = bandY + cell.floorY * scale - soapH - 10;
+      return {
+        left: box.left + sx, top: box.top + sy, width: soapW, height: soapH,
+        right: box.left + sx + soapW, bottom: box.top + sy + soapH,
+      };
+    },
+    hasChosen(key) {
+      const p = placed.find((x) => x.soap.key === key);
+      return !!(p && chosen.has(p.soap.id));
+    },
+    get chosenIds() { return [...chosen]; },
     focus(key) {
       const p = placed.find((x) => x.soap.key === key);
       if (!p) return null;

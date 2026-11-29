@@ -786,3 +786,56 @@ body.menu-open #hud * { pointer-events: none; }
 /* Seifen-Look im Fach: kleines Stück (Querschnitt) statt Farbpunkt */
 .drawer.soap .dot { width: 17px; height: 26px; border-radius: 5px; background-size: cover !important; background-position: center !important;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18), 0 1px 2px rgba(0, 0, 0, .25); }
+
+
+/* SS-28: Tutorial-Führung */
+#guide {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+}
+#guide.hidden { display: none; }
+#guide .g-spot {
+  position: absolute; border-radius: 18px; pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgba(42, 22, 52, .5), 0 0 0 3px #fff, 0 0 0 7px var(--ol, #4b2a5c);
+  opacity: 0; transition: opacity .25s ease, left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+#guide .g-spot.on { opacity: 1; }
+#guide .g-hand {
+  position: absolute; width: 56px; height: 56px; margin-left: -8px; margin-top: -8px;
+  pointer-events: none; opacity: 0; filter: drop-shadow(0 2px 0 #4b2a5c);
+  animation: gHand 1s ease-in-out infinite;
+}
+#guide .g-hand.on { opacity: 1; }
+#guide .g-hand svg { width: 100%; height: 100%; display: block; }
+@keyframes gHand {
+  0%, 100% { transform: translate(0, 0) rotate(-18deg); }
+  50% { transform: translate(6px, 8px) rotate(-18deg); }
+}
+#guide .g-bubble {
+  position: absolute; left: 16px; right: 16px; display: flex; flex-wrap: wrap; align-items: flex-start;
+  gap: 10px; padding: 12px 14px 12px 12px; max-width: 340px;
+  background: linear-gradient(180deg, #fffdf8, #f7eefe); border: 2.5px solid var(--ol, #4b2a5c);
+  border-radius: 22px; box-shadow: 0 4px 0 var(--ol-a, rgba(75,42,92,.35));
+  pointer-events: auto; z-index: 2;
+}
+#guide .g-av {
+  flex: none; width: 48px; height: 48px; border-radius: 50%;
+  border: 2.5px solid var(--ol, #4b2a5c); background-color: #fff; background-size: 400% 400%;
+  box-shadow: 0 2px 0 var(--ol-a, rgba(75,42,92,.25));
+}
+#guide .g-text { flex: 1; min-width: 0; }
+#guide .g-name { display: block; font: 400 16px/1.1 var(--f-display); color: var(--ol, #4b2a5c); margin-bottom: 4px; }
+#guide .g-msg { margin: 0; font: 500 14.5px/1.25 var(--f-body); color: var(--ink-2, #4a3558); }
+#guide #guide-next { pointer-events: auto; margin-left: auto; min-height: 40px; padding: 0 14px; }
+#guide #guide-next.hidden { display: none; }
+#guide .g-skip {
+  position: absolute; top: calc(var(--sa-top) + 10px); right: 12px;
+  pointer-events: auto; z-index: 3;
+  font: 600 12.5px var(--f-body); color: #fff; background: rgba(42, 22, 52, .72);
+  border: 2px solid #fff; border-radius: 999px; padding: 6px 12px; box-shadow: 0 2px 0 rgba(0,0,0,.2);
+}
+#guide .g-skip.left { right: auto; left: 12px; }
+body.guide-rate #quality { z-index: 80; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  #guide .g-hand { animation: none; }
+  #guide .g-spot { transition: none; }
+}
