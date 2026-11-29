@@ -193,7 +193,7 @@ Freischalten: ab der angegebenen Stufe im Laden mit Münzen kaufbar (einmalig). 
 
 ### Probe beim Packen
 
-Wenn die Seifen im Karton liegen und der Deckel noch offen ist, erscheint eine schmale Proben-Leiste (nur wenn Stufe ≥ 5 oder schon etwas freigeschaltet ist). Eine Probe ist freiwillig wie die Schleife, nie Pflicht, und es passt nur eine je Paket. Antippen kostet Münzen, ein Mini-Stück wird zerschnitten, ein paar Würfel fallen in die Schachtel. Nochmal antippen nimmt die Probe zurück (Münzen zurück) – nach dem Deckel nicht mehr. Das Dock bleibt auf 360 px nutzbar (horizontales Scrollen).
+Wenn die Seifen im Karton liegen und der Deckel noch offen ist, erscheint eine schmale Proben-Leiste (nur wenn Stufe ≥ 5 oder schon etwas freigeschaltet ist). Eine Probe ist freiwillig wie die Schleife, nie Pflicht, und es passt nur eine je Paket. Antippen kostet Münzen; neben der offenen Schachtel erscheint ein Mini-Stück, das man per Wisch (gleiche Geste wie in der Küche) in ein paar Würfel schneidet. Die Würfel fallen als sichtbares Häufchen in die Schachtel. Zwei Scheiben ergeben eine großzügigere Probe. Nochmal auf die Sorte tippen nimmt die Probe zurück (Münzen zurück), solange der Deckel offen ist. Das Dock bleibt auf 360 px nutzbar (während des Schneidens sind die drei Pack-Kacheln ausgeblendet).
 
 ### Wirkung
 
@@ -211,10 +211,14 @@ Die Probe merkt sich genau dieser Stammkunde. Spätere Aufträge dieses Kunden k
 | Platin | 11 | 260 | 30 | +64 | +102 |
 | Diamantstaub | 13 | 340 | 36 | +80 | +128 |
 
-Chance, dass genau dieser Kunde den Anteil bestellt (plus 3 % je Herz, höchstens 72 %; halbiert, wenn der letzte Auftrag schon denselben Anteil hatte):
+Chance, dass genau dieser Kunde den Anteil bestellt (plus 3 % je Herz, plus 4 % wenn mindestens eine Probe an ihn zwei Scheiben hatte, höchstens 72 %; halbiert, wenn der letzte Auftrag schon denselben Anteil hatte):
 
 - 1 Probe: 28 %
 - 2 Proben: 42 %
 - 3 oder mehr: 52 %
 
 Beispiel Gold: 18 Münzen für die Probe, erwarteter Aufpreis beim nächsten Auftrag dieses Kunden etwa 11 (ohne Herzen) bis 17 (zwei Proben). Es zahlt sich über wiederkehrende Stammkunden aus, nicht beim ersten Mal – eine echte Entscheidung. Der Anteil muss in der Mischung sitzen (wie jede andere Sorte); fehlt er, sinkt die Genauigkeit wie sonst auch. XP-Formel unverändert.
+
+### SS-33b – Handschnitt und Präsentation
+
+Die Probe wird nicht mehr automatisch eingelegt, sondern per Hand in die offene Schachtel geschnitten (zwei Scheiben à vier Würfel, sichtbares Häufchen). Zwei Scheiben geben +4 % Chance (weiterhin gedeckelt bei 72 %). Die fertige Seife nach dem Ausformen sitzt höher und bleibt über der Wunschkarte sichtbar (alle drei Testbreiten), weiterhin mit dem Finger drehbar.

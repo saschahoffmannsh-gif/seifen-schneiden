@@ -54,7 +54,7 @@ const TAKE_MAX = 9;                                 // Stücke je Sorte, die ins
 const BAR_TABLE_SCALE = 0.85;                       // Seife auf dem Tisch / im Päckchen
 const BAR_HALF_H = 0.18 * BAR_TABLE_SCALE;          // halbe Höhe der liegenden Seife
 const ZOOM_TIME = 0.85;                             // s für die Kamerafahrt zur Seife und zurück
-const PRESENT_LIFT = 0.12;                          // Präsentation: so weit steigt die Seife (unter der Ergebniskarte)
+const PRESENT_LIFT = 0.32;                          // Präsentation: Seife steigt über die Wunschkarte
 const easeInOut = (t) => t * t * (3 - 2 * t);
 const easeOut = (t) => 1 - (1 - t) * (1 - t) * (1 - t);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -101,7 +101,10 @@ export class Game {
           const i = this.hitStationSoap();
           if (i >= 0) { this.placeSoap(i); return; }
         }
-        if (this.stStep === 'lid' && this.hitBox()) { this.putLid(); return; }
+        if (this.stStep === 'lid') {
+          if (this.sampleCutting) { this.sampleCutDown(e); return; }
+          if (this.hitBox()) { this.putLid(); return; }
+        }
         if (st === 'packed') this.swipeStart(e);
         return;
       }
@@ -141,9 +144,9 @@ export class Game {
         if (this.packages.pick(this.tapNdc, this.camera) >= 0) this.openPicker();
       } else if (this.hitBar()) this.soapIntoPackage();
     });
-    window.addEventListener('pointermove', (e) => { if (this.showcase.move(e)) return; if (this.drag) this.dragMove(e); else this.swipeMove(e); });
-    window.addEventListener('pointerup', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e); else this.swipeEnd(e); });
-    window.addEventListener('pointercancel', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e, true); else this.swipeEnd(e, true); });
+    window.addEventListener('pointermove', (e) => { if (this.showcase.move(e)) return; if (this.drag) this.dragMove(e); else if (this.sampleCutting) this.sampleCutMove(e); else this.swipeMove(e); });
+    window.addEventListener('pointerup', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e); else if (this.sampleCutting) this.sampleCutUp(e); else this.swipeEnd(e); });
+    window.addEventListener('pointercancel', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e, true); else if (this.sampleCutting) this.sampleCutUp(e, true); else this.swipeEnd(e, true); });
     // Deko: freigeschaltete aus dem Spielstand, 3D-Teile am Päckchen
     applyUnlocks(DECO_ITEMS, 'deco:');
     applyUnlocks(SOAP_SHAPES, 'shape:');
@@ -154,6 +157,8 @@ export class Game {
     applyLuxuryUnlocks();
     this.luxPack = new LuxuryPack(scene);
     this.packSample = null;
+    this.sampleCutting = false;
+    this.sampleCutPtr = null;
     this.additives = [];          // Zusätze in der aktuellen Seifenmasse
     this.pcts = {};               // aktuelle Anteile in der Form (Prozent je Sorten-id), ohne Allokation pro Frame
     this.stockOf = (id) => save.stock(id);
@@ -428,6 +433,59 @@ export class Game {
     if (key) all[name].samples[key] = Math.max(0, n | 0);
     save.flush();
     return { name, samples: { ...all[name].samples } };
+  }
+
+  /** Test-Hook: fertige Seife in der Präsentation (für die Höhe über der Wunschkarte). */
+  debugPresent({ soapCount = 2, customer = 'Frieda', keys = ['apfel', 'birne'] } = {}) {
+    if (!isDebug()) return null;
+    if (this.inStation) this.leaveStation();
+    const o = this.newOrder(false, false, { kind: null, customer, soapCount, keys });
+    this.notes.set(0, o);
+    if (!this.order) this.acceptOrder(0);
+    else {
+      this.order = o;
+      setItem(o, 0);
+      this.ui.setOrder(o);
+    }
+    const pcts = {};
+    for (const m of o.mix || []) pcts[m.soap.id] = m.pct;
+    this.pcts = pcts;
+    const parts = (o.mix || []).map((m) => ({ rgb: m.soap.base, w: m.pct }));
+    if (!parts.length) parts.push({ rgb: [0.75, 0.82, 0.4], w: 1 });
+    if (this.barMat.map && !this.keptMaps.has(this.barMat.map)) this.barMat.map.dispose();
+    this.barMat.map = makeMarbleTexture(parts, 128, { tint: [], specks: [] });
+    this.barTopMat.map = this.barMat.map;
+    this.barMat.needsUpdate = this.barTopMat.needsUpdate = true;
+    this.quality = { accuracy: 100, grade: 'Perfekt', perfect: true, price: 70, addOk: true, shapeOk: true };
+    this.price = 70;
+    this.ui.setMix(o, pcts, 100, o.additive ? [o.additive] : [], null, null, { perfect: true });
+    this.state = 'reveal';
+    this.bowl.visible = true; this.bowlShadow.visible = true;
+    this.unmold(o.shape || DEFAULT_SHAPE);
+    return { state: this.state, customer: o.customer, items: (o.items || []).length, y: this.bar && this.bar.position.y };
+  }
+
+  /** Test-Hook: Probe-Schneiden an der offenen Schachtel starten. */
+  debugStartSample(key = 'gold') {
+    if (!isDebug()) return null;
+    const s = LUX_BY_KEY[key];
+    if (!s) return { ok: false };
+    s.unlocked = true;
+    if (!this.packSample) {
+      if (this.coins < s.sampleCost) { this.coins += s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins); }
+      this.coins -= s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
+      this.packSample = s;
+    }
+    this.startSampleCut(s);
+    return { ok: true, key: s.key, coins: this.coins, step: this.stStep };
+  }
+
+  /** Test-Hook: eine Probenscheibe durchschneiden (Würfel fallen in die Schachtel). */
+  debugSampleSlice() {
+    if (!isDebug() || !this.luxPack) return null;
+    this.luxPack.setCut(1);
+    this._completeSampleSlice();
+    return { slices: this.luxPack.slices, cubes: this.luxPack.cubeCount, done: this.luxPack.done, rich: this.luxPack.rich };
   }
 
 
@@ -1048,7 +1106,9 @@ export class Game {
     this.layoutFinished(false);
     this.bowl.visible = true; this.bowlShadow.visible = true;
     this.bowl.scale.set(1, 1, 1); this.bowl.position.y = 0; this.bowlShadow.scale.set(1, 1, 1);
-    document.body.classList.remove('table-mode');
+    document.body.classList.remove('table-mode', 'sample-cut');
+    this.endSampleCut(false);
+    this.packSample = null; if (this.luxPack) this.luxPack.clear();
     this.inStation = false; this.lidK = 0; this.stStep = null;
     this.shelf.setStation(false); this.ui.station(null);
     this.toWaiting();
@@ -1165,6 +1225,7 @@ export class Game {
     TABLE_SPOT.pkg.x = 0;
     this.camVersion = -1;
     this.inStation = true; this.stStep = 'table'; this.stTile = null; this.stPick = -1; this.stOptsOpen = false;
+    this.endSampleCut(false);
     this.packSample = null; if (this.luxPack) this.luxPack.clear();
     this.shelf.setStation(true);
     if (this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
@@ -1338,13 +1399,20 @@ export class Game {
       packed: { n: 4, text: 'Päckchen wegwischen', icon: 'hand' },
     };
     const bowOn = this.deco.applied.some((x) => x.group === 'baender');
+    const cutting = !!(this.sampleCutting && this.luxPack && !this.luxPack.done);
+    const stepInfo = { ...STEPS[step], of: 4, done: step === 'table' ? 0 : step === 'box' ? 1 : step === 'lid' ? 2 : 3 };
+    if (cutting) {
+      stepInfo.text = this.luxPack.slices ? 'Noch eine Scheibe' : 'Nach unten wischen';
+      stepInfo.onClick = null;
+    }
     this.ui.station({
       customer: o ? o.customer : '', seq: n > 1 ? `${n} Seifen` : '', wishes, pay: this.stationPay(),
       mood: this.order ? moodHtml(this.patienceInfo()) : '',
       tile: this.stTile, options: this.stOptsOpen ? options : [], scroll,
       enabled: { box: step === 'box' || step === 'table', bow: step === 'packed', sticker: step === 'packed' },
       optsOff: !!this.stTile && (this.stTile === 'box') !== (step === 'box'),
-      step: { ...STEPS[step], of: 4, done: step === 'table' ? 0 : step === 'box' ? 1 : step === 'lid' ? 2 : 3 },
+      hideTiles: cutting,
+      step: stepInfo,
       extra: this.stationExtra(step, bowOn),
       probes: this.probeOptions(step),
       onTile: (id) => this.stationTile(id), onOption: (x) => this.stationOption(x),
@@ -1389,11 +1457,7 @@ export class Game {
       return;
     }
     if (this.packSample && this.packSample.key === s.key) {
-      this.coins += s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
-      this.packSample = null;
-      if (this.luxPack) this.luxPack.clear();
-      this.ui.popup(`${s.name}-Probe zurück`);
-      this.stationUI();
+      this.cancelSampleCut();
       return;
     }
     if (this.packSample) {
@@ -1403,14 +1467,114 @@ export class Game {
     if (this.coins < s.sampleCost) { sndBuzz(); this.ui.popup('Nicht genug Münzen'); return; }
     this.coins -= s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
     this.packSample = s;
-    this.stBusy = true;
-    const origin = TABLE_SPOT.pkg;
-    this.luxPack.play(s, origin, () => { this.stBusy = false; this.stationUI(); });
+    this.startSampleCut(s);
     this.ui.popup(`Probe ${s.name} · −${s.sampleCost} 🪙`);
     haptic(12);
+  }
+
+  /** Mini-Stück neben die offene Schachtel legen, Messer zeigen, auf den Wisch warten. */
+  startSampleCut(s) {
+    if (!s || !this.luxPack) return;
+    this.luxPack.begin(s, TABLE_SPOT.pkg);
+    this.sampleCutting = true;
+    this.sampleCutPtr = null;
+    document.body.classList.add('sample-cut');
+    this._showSampleKnife();
+    this.poseSampleKnife(0);
+    this.ui.hint('Nach unten wischen');
     this.stationUI();
   }
 
+  cancelSampleCut() {
+    const name = this.packSample && this.packSample.name;
+    this.endSampleCut(true);
+    if (name) this.ui.popup(`${name}-Probe zurück`);
+    else this.ui.popup('Probe zurück');
+  }
+
+  /** refund = Münzen zurück und Würfel weg; sonst bleibt das Häufchen. */
+  endSampleCut(refund) {
+    if (refund && this.packSample) {
+      this.coins += this.packSample.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
+      this.packSample = null;
+      if (this.luxPack) this.luxPack.clear();
+    } else if (this.luxPack) {
+      this.luxPack.finish();
+      if (this.packSample) this.packSample.rich = this.luxPack.rich;
+    }
+    this.sampleCutting = false;
+    this.sampleCutPtr = null;
+    this._hideSampleKnife();
+    document.body.classList.remove('sample-cut');
+    if (this.inStation) this.stationUI();
+  }
+
+  _showSampleKnife() {
+    if (!this.knife) return;
+    if (!this._knifeSaved) this._knifeSaved = { sx: this.knife.scale.x, sy: this.knife.scale.y, sz: this.knife.scale.z, vis: this.knife.visible };
+    this.knife.visible = true;
+    this.knife.scale.setScalar(0.38);
+  }
+
+  _hideSampleKnife() {
+    if (!this.knife) return;
+    const s = this._knifeSaved;
+    if (s) this.knife.scale.set(s.sx, s.sy, s.sz);
+    this.knife.visible = false;
+    this._knifeSaved = null;
+  }
+
+  poseSampleKnife(frac) {
+    if (!this.knife || !this.luxPack) return;
+    const p = this.luxPack.knifePose(frac);
+    this.knife.position.set(p.x, p.y, p.z);
+    this.knife.rotation.set(0, p.ry || 0, -0.18);
+  }
+
+  sampleCutDown(e) {
+    if (!this.sampleCutting || !this.luxPack || this.luxPack.done) return;
+    this.sampleCutPtr = { id: e.pointerId, y0: e.clientY };
+    this.luxPack.cutFrac = 0;
+    this.poseSampleKnife(0);
+    try { e.target && e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+
+  sampleCutMove(e) {
+    const p = this.sampleCutPtr;
+    if (!p || e.pointerId !== p.id || !this.luxPack) return;
+    const span = Math.max(140, window.innerHeight * 0.28);
+    const frac = Math.max(0, Math.min(1, (e.clientY - p.y0) / span));
+    const through = this.luxPack.setCut(frac);
+    this.poseSampleKnife(this.luxPack.cutFrac);
+    if (through) this._completeSampleSlice();
+  }
+
+  sampleCutUp(e) {
+    const p = this.sampleCutPtr;
+    if (!p || (e && e.pointerId !== p.id)) return;
+    if (this.luxPack && this.luxPack.cutFrac >= 0.85 && !this.luxPack.done) this._completeSampleSlice();
+    else if (this.luxPack && !this.luxPack.done) {
+      this.luxPack.cutFrac = 0;
+      this.poseSampleKnife(0);
+    }
+    this.sampleCutPtr = null;
+  }
+
+  _completeSampleSlice() {
+    if (!this.luxPack || this.luxPack.done) return;
+    if (!this.luxPack.finishSlice()) return;
+    this.cutFeel(true);
+    const s = this.packSample;
+    if (this.luxPack.done) {
+      if (s) this.ui.popup(`Probe ${s.name} liegt bei`);
+      this.endSampleCut(false);
+    } else {
+      this.ui.popup('Noch eine Scheibe');
+      this.luxPack.cutFrac = 0;
+      this.poseSampleKnife(0);
+      this.stationUI();
+    }
+  }
 
   stationTile(id) {
     if (!this.stIdle()) return;
@@ -1493,6 +1657,11 @@ export class Game {
   /** Schritt 3: Deckel drauf; danach Schleife/Sticker und Wegwischen (alte Wisch-Geste, Zustand 'packed'). */
   putLid() {
     if (!this.stIdle() || this.stStep !== 'lid') return;
+    if (this.sampleCutting && this.luxPack && !this.luxPack.ready) {
+      this.ui.popup('Erst die Probe schneiden – oder zurücknehmen');
+      return;
+    }
+    if (this.sampleCutting) this.endSampleCut(false);
     this.state = 'packing';
     this.animLid(1, () => {
       for (const f of this.stSoaps) f.mesh.visible = false;
@@ -1961,7 +2130,11 @@ export class Game {
       bits.push(bowOn ? 'Schleife dran (+½ Stern)' : 'Schleife = +½ Stern (freiwillig)');
     }
     if (step === 'lid' && luxVisible(progressInfo().level)) {
-      bits.push(this.packSample ? `Probe: ${this.packSample.name}` : 'Probe ist freiwillig');
+      if (this.sampleCutting && this.luxPack && !this.luxPack.done) {
+        bits.push(this.luxPack.slices ? 'Noch eine Scheibe in die Schachtel' : 'Nach unten wischen – in die Schachtel');
+      } else {
+        bits.push(this.packSample ? `Probe: ${this.packSample.name}` : 'Probe ist freiwillig');
+      }
     } else if (step === 'packed' && this.packSample) {
       bits.push(`Probe ${this.packSample.name} liegt bei`);
     }
@@ -2041,8 +2214,8 @@ export class Game {
       if (fTip) rated.rows.push({ label: 'Stammkunde', value: `+${fTip} 🪙`, cls: 'good' });
       if (rushBonus) rated.rows.push({ label: 'Eil-Bonus', value: `+${rushBonus} 🪙`, cls: 'good' });
       if (o && this.packSample) {
-        recordSample(o.customer, this.packSample.key);
-        rated.rows.push({ label: `Probe ${this.packSample.name}`, value: 'Kunde merkt sie sich', cls: 'good' });
+        recordSample(o.customer, this.packSample.key, { rich: !!(this.packSample.rich || (this.luxPack && this.luxPack.rich)) });
+        rated.rows.push({ label: `Probe ${this.packSample.name}`, value: this.packSample.rich || (this.luxPack && this.luxPack.rich) ? 'Großzügige Probe' : 'Kunde merkt sie sich', cls: 'good' });
       }
       if (o && o.lux && o.lux.soap) rememberLastLux(o.customer, o.lux.soap.key);
       else if (o) rememberLastLux(o.customer, null);
@@ -2219,8 +2392,7 @@ export class Game {
       const H = window.innerHeight, vs = this.viewShift || 0;
       const work = ((st === 'shelf' || st === 'cutting' || st === 'oven' || st === 'flying' || st === 'between' || st === 'stocking') && this.bowl.visible)
         || ((st === 'pickSoap' || st === 'decorFill' || st === 'packed' || (this.inStation && st !== 'sending')) && this.pkgSlot >= 0);
-      const q = document.getElementById('quality');
-      const present = !work && q && q.classList.contains('show') && this.bar.visible;
+      const present = !work && st === 'unmolded' && this.bar && this.bar.visible;
       if (work) {
         // unterster Punkt von Schale/Päckchen/Deckel (ohne Verschiebung) muss über der Leiste unten bleiben
         const dockTop = document.getElementById('dock').getBoundingClientRect().top;
@@ -2230,18 +2402,19 @@ export class Game {
         const reserve = (st === 'pickSoap' || st === 'decorFill' || st === 'packed') ? 30 : this.inStation ? 8 : 0;
         need = Math.max(0, low + 10 + reserve - dockTop);
       } else if (present) {
-        // Präsentation: Seife unter die Ergebniskarte schieben (Bild nach unten = negative Verschiebung)
-        const qb = q.offsetTop + q.offsetHeight;   // ohne Einblend-Transform (sonst 12 px zu wenig)
-        let top = 1e9;
-        for (const r of this.focusRects()) if (r.name === 'seife') top = Math.min(top, r.y0 + vs);
-        need = Math.max(0, qb + 24 - top);   // Luft fürs Wippen + Drehen
+        // Präsentation: fertige Seife vollständig über Wunschkarte, Hinweis und Knopf halten
+        const dock = document.getElementById('dock');
+        const uiTop = dock ? dock.getBoundingClientRect().top : H;
+        let low = -1e9;
+        for (const r of this.focusRects()) if (r.name === 'seife') low = Math.max(low, r.y1 + vs);
+        need = Math.max(0, low + 16 - uiTop);
       }
       // während der Arbeit nur nachgeben, nie zurückspringen (kein Pendeln bei wechselnden Hinweisen / Drehen)
       // Kamera-Modus gewechselt (Nahaufnahme <-> normal): Merkwert neu beginnen
       const mode = this.zoomTarget ? 1 : 0;
       if (mode !== this.vsMode) { this.vsMode = mode; this.vsKeep = 0; }
       this.vsKeep = (work || present) ? Math.max(this.vsKeep || 0, need) : 0;
-      this.viewShiftTarget = present ? -Math.min(this.vsKeep, H * 0.2) : Math.min(this.vsKeep, H * (mode ? 0.16 : 0.12));   // 0.12: Platz für höhere Zettel (Mehr-Seifen + Zusatz); Nahaufnahme: etwas mehr Spielraum (Landestelle der Würfel)
+      this.viewShiftTarget = Math.min(this.vsKeep, H * (present ? 0.34 : (mode ? 0.16 : 0.12)));
     }
     const prev = this.viewShift || 0;
     this.viewShift = damp(prev, this.viewShiftTarget || 0, 10, dt);
@@ -2264,6 +2437,7 @@ export class Game {
     }
     this.deco.update(dt);
     if (this.luxPack) this.luxPack.update(dt);
+    if (this.sampleCutting && this.luxPack && !this.sampleCutPtr) this.poseSampleKnife(this.luxPack.cutFrac || 0);
     let pb = -1;
     if (this.state === 'pickPkg') pb = 0;   // Standard-Päckchen hüpft
     this.packages.update(time, pb);

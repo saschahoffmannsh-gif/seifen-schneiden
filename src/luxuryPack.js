@@ -1,15 +1,17 @@
-// Kurze Probe-Animation an der Geschenktheke: ein Mini-Stück der Luxusseife
-// erscheint über der offenen Schachtel, ein paar Würfel lösen sich und fallen
-// hinein. Kein eigener Bildschirm, läuft im bestehenden Pack-Schritt.
+// Probe an der Geschenktheke: ein Mini-Stück der Luxusseife steht neben der
+// offenen Schachtel. Man schneidet per Wisch (wie in der Küche) ein paar Würfel
+// ab, die sichtbar in die Schachtel fallen. Kein eigener Bildschirm.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CUBE } from './config.js';
-import { TABLE_SPOT, PKG } from './packages.js';
+import { PKG } from './packages.js';
+import { TABLE_Y } from './setting/wall.js';
 import { paintLuxFace, LUX_TILE_W, LUX_TILE_H, luxMetal, luxRough } from './luxuryLooks.js';
 
-const N_CUBES = 5;
-const BAR_S = 0.22;
-const CUBE_S = CUBE * 1.2;
+const N_SLICES = 2;
+const CUBES_PER = 4;
+const CUBE_S = CUBE * 1.7;
+const BAR = { w: 0.20, h: 0.42, d: 0.13 };
 
 function faceTexture(soap) {
   const c = document.createElement('canvas');
@@ -24,12 +26,15 @@ function faceTexture(soap) {
 }
 
 function matFor(soap, map = null) {
+  const col = new THREE.Color().setRGB(soap.base[0], soap.base[1], soap.base[2], THREE.SRGBColorSpace);
   return new THREE.MeshStandardMaterial({
-    color: map ? 0xffffff : new THREE.Color().setRGB(soap.base[0], soap.base[1], soap.base[2], THREE.SRGBColorSpace),
+    color: col,
     map: map || null,
-    roughness: luxRough(soap),
-    metalness: luxMetal(soap),
-    envMapIntensity: 1.15,
+    roughness: Math.min(0.42, luxRough(soap)),
+    metalness: Math.min(0.38, Math.max(0.18, luxMetal(soap))),
+    emissive: col,
+    emissiveIntensity: 0.2,
+    envMapIntensity: 0.7,
   });
 }
 
@@ -42,84 +47,159 @@ export class LuxuryPack {
     this.cubes = [];
     this.from = [];
     this.to = [];
+    this.fly = [];
     this.t = 0;
-    this.playing = false;
     this.lux = null;
     this.follow = new THREE.Vector3();
-    this._onDone = null;
     this._maps = [];
+    this.slices = 0;
+    this.cubeCount = 0;
+    this.cutFrac = 0;
+    this.mode = null; // 'cut' | 'pile'
+    this.barH = BAR.h;
   }
+
+  get rich() { return this.slices >= N_SLICES; }
+  get ready() { return this.slices >= 1; }
+  get done() { return this.slices >= N_SLICES; }
+  get cutting() { return this.mode === 'cut'; }
 
   _clearMeshes() {
     for (const o of [this.bar, ...this.cubes]) {
       if (!o) continue;
       this.group.remove(o);
-      if (o.geometry) o.geometry.dispose();
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) if (m && m !== this.bar) { /* dispose below */ }
+      if (o.geometry && o !== this.bar) { /* shared cube geo disposed below */ }
     }
+    if (this.bar && this.bar.geometry) this.bar.geometry.dispose();
+    if (this._cubeGeo) { this._cubeGeo.dispose(); this._cubeGeo = null; }
+    if (this._bodyMat) { this._bodyMat.dispose(); this._bodyMat = null; }
     for (const t of this._maps) t.dispose();
     this._maps = [];
     this.bar = null;
     this.cubes = [];
+    this.from = [];
+    this.to = [];
+    this.fly = [];
   }
 
-  /** Würfelziele: vordere rechte Ecke der offenen Schachtel, leicht versetzt. */
-  targets(origin) {
-    // Häufchen vorn oben auf der gepackten Seife, nicht am Boden der Schachtel
-    const ox = origin.x + 0.08;
-    const oy = origin.y + PKG.h * 0.58;
-    const oz = origin.z + PKG.d * 0.08;
+  /** Platz des Mini-Stücks: rechts neben der Schachtel, etwas zum Spieler. */
+  barOrigin(origin = this.follow) {
+    return new THREE.Vector3(origin.x + PKG.w * 0.72, TABLE_Y, origin.z + PKG.d * 0.10);
+  }
+
+  /** Häufchen vorn oben auf der gepackten Seife, gut lesbar. */
+  pileTargets(origin) {
+    const ox = origin.x - 0.02;
+    const oy = origin.y + PKG.h * 0.72;
+    const oz = origin.z + PKG.d * 0.16;
     const out = [];
-    for (let i = 0; i < N_CUBES; i++) {
-      const col = i % 3, row = Math.floor(i / 3);
+    // 5 unten + 3 oben, leicht versetzt
+    const spots = [
+      [0, 0, 0], [1, 0, 0], [2, 0, 0], [0.5, 0, 1], [1.5, 0, 1],
+      [0.5, 1, 0.4], [1.5, 1, 0.4], [1, 2, 0.2],
+    ];
+    for (const [cx, cy, cz] of spots) {
       out.push(new THREE.Vector3(
-        ox + col * CUBE_S * 1.25,
-        oy + row * CUBE_S * 1.15,
-        oz + ((i % 3) - 1) * CUBE_S * 0.7,
+        ox + (cx - 1) * CUBE_S * 1.2,
+        oy + cy * CUBE_S * 1.12,
+        oz + (cz - 0.4) * CUBE_S * 1.1,
       ));
     }
     return out;
   }
 
   /**
-   * Startet den Schnitt. origin = Paket-Position (Tisch).
-   * onDone nach ~0.85 s. Bereits liegende Proben bleiben, bis clear().
+   * Startet das Handschnitt-Stück. origin = Paket-Position (Tisch).
    */
-  play(soap, origin, onDone) {
-    this.stop(false);
+  begin(soap, origin) {
+    this.clear();
     this.lux = soap;
     this.follow.copy(origin);
+    this.slices = 0;
+    this.cubeCount = 0;
+    this.cutFrac = 0;
+    this.mode = 'cut';
+    this.barH = BAR.h;
     const map = faceTexture(soap);
     this._maps.push(map);
-    const bodyMat = matFor(soap, map);
-    const bw = 0.42 * BAR_S / 0.22, bh = 0.70 * BAR_S / 0.22, bd = 0.22 * BAR_S / 0.22;
-    const barGeo = new RoundedBoxGeometry(bw, bh, bd, 3, 0.03);
-    this.bar = new THREE.Mesh(barGeo, bodyMat);
-    const start = new THREE.Vector3(origin.x + 0.15, origin.y + 0.55, origin.z + 0.08);
-    this.bar.position.copy(start);
-    this.bar.rotation.z = -0.12;
+    this._bodyMat = matFor(soap, map);
+    const p = this.barOrigin(origin);
+    this.bar = new THREE.Mesh(new RoundedBoxGeometry(BAR.w, this.barH, BAR.d, 3, 0.028), this._bodyMat);
+    this.bar.position.set(p.x, p.y + this.barH / 2, p.z);
+    this.bar.rotation.y = -0.18;
     this.group.add(this.bar);
+    this._cubeGeo = new RoundedBoxGeometry(CUBE_S, CUBE_S, CUBE_S, 2, 0.01);
+    this.group.visible = true;
+  }
 
-    const cubeGeo = new RoundedBoxGeometry(CUBE_S, CUBE_S, CUBE_S, 2, 0.008);
-    this.from = [];
-    this.to = this.targets(origin);
-    this.cubes = [];
-    for (let i = 0; i < N_CUBES; i++) {
-      const m = new THREE.Mesh(cubeGeo, bodyMat);
-      const fx = start.x + (i - 2) * 0.018;
-      const fy = start.y - bh * 0.15;
-      const fz = start.z + 0.02;
-      m.position.set(fx, fy, fz);
-      m.visible = false;
+  /** Oberkante / Unterkante des noch stehenden Stücks (Welt). */
+  barTop() { return this.bar ? this.bar.position.y + this.barH * this.bar.scale.y / 2 : TABLE_Y + this.barH; }
+  barBottom() { return this.bar ? this.bar.position.y - this.barH * this.bar.scale.y / 2 : TABLE_Y; }
+
+  /** Pose für das Küchenmesser über dem Mini-Stück. frac 0 = oben, 1 = durch. */
+  knifePose(frac) {
+    const p = this.barOrigin();
+    const top = this.barTop() + 0.10;
+    const bot = this.barBottom() + 0.02;
+    const y = top + (bot - top) * Math.max(0, Math.min(1, frac));
+    // Kompaktes Messer über dem Mini-Stück, Klingenfläche zur Kamera, ohne die Kundenseife zu überdecken
+    return { x: p.x, y, z: p.z, ry: -0.3, scale: 0.26 };
+  }
+
+  /** Schneidefortschritt setzen (0..1). Bei 1 ist die Scheibe durch. */
+  setCut(frac) {
+    if (this.mode !== 'cut' || this.done) return false;
+    this.cutFrac = Math.max(0, Math.min(1, frac));
+    return this.cutFrac >= 0.985;
+  }
+
+  /** Eine durchgeschnittene Scheibe in Würfel verwandeln, die in die Schachtel fallen. */
+  finishSlice() {
+    if (this.mode !== 'cut' || this.done) return false;
+    if (this.cutFrac < 0.85) return false;
+    const origin = this.follow;
+    const start = new THREE.Vector3();
+    if (this.bar) this.bar.getWorldPosition(start);
+    start.y = this.barTop() - 0.04;
+    const all = this.pileTargets(origin);
+    const mat = this._bodyMat || (this.bar && this.bar.material);
+    for (let i = 0; i < CUBES_PER; i++) {
+      const destI = this.cubeCount + i;
+      if (destI >= all.length) break;
+      const m = new THREE.Mesh(this._cubeGeo, mat);
+      const jitter = (i - 1.5) * 0.03;
+      m.position.set(start.x + jitter, start.y, start.z + 0.02);
       this.group.add(m);
       this.cubes.push(m);
-      this.from.push(new THREE.Vector3(fx, fy, fz));
+      this.from.push(m.position.clone());
+      this.to.push(all[destI]);
+      this.fly.push(0);
     }
-    this.group.visible = true;
-    this.t = 0;
-    this.playing = true;
-    this._onDone = onDone || null;
+    this.cubeCount += CUBES_PER;
+    this.slices += 1;
+    this.cutFrac = 0;
+    // Stück wird kürzer, bleibt auf dem Tisch stehen
+    const left = Math.max(0.28, 1 - this.slices / N_SLICES * 0.48);
+    this.bar.scale.set(1, left, 1);
+    this.bar.position.y = this.barOrigin().y + (this.barH * left) / 2;
+    if (this.done) {
+      // Reststück nach kurzem Moment ausblenden
+      this._hideBarIn = 0.28;
+    }
+    return true;
+  }
+
+  /** Nach dem Schneiden: Reststück weg, Würfel bleiben als Häufchen. */
+  finish() {
+    if (this.bar) this.bar.visible = false;
+    this.mode = 'pile';
+    this.cutFrac = 0;
+    // bereits fliegende Würfel landen, restliche sitzen
+    for (let i = 0; i < this.cubes.length; i++) {
+      if (this.fly[i] < 1 && this.to[i]) {
+        // weiterfliegen lassen
+      }
+    }
   }
 
   /** Paket bewegt sich (Wisch/Versand): Würfel und Mini-Stück folgen dem Offset. */
@@ -135,60 +215,53 @@ export class LuxuryPack {
   }
 
   update(dt) {
-    if (!this.playing) return;
-    this.t += dt;
-    const T_BAR = 0.18, T_CUT = 0.72;
-    if (this.bar) {
-      const k = Math.min(1, this.t / T_BAR);
-      const s = k * k * (3 - 2 * k);
-      this.bar.scale.setScalar(s);
-      if (this.t > 0.35) {
-        const fade = Math.min(1, (this.t - 0.35) / 0.4);
-        this.bar.position.y += dt * 0.15;
-        this.bar.material && (this.bar.scale.setScalar(Math.max(0.01, 1 - fade)));
-        if (fade >= 1) this.bar.visible = false;
+    if (!this.group.visible) return;
+    if (this._hideBarIn != null) {
+      this._hideBarIn -= dt;
+      if (this.bar) {
+        const k = Math.max(0, this._hideBarIn / 0.28);
+        this.bar.scale.x = k;
+        this.bar.scale.z = k;
+        if (k <= 0) { this.bar.visible = false; this._hideBarIn = null; this.mode = 'pile'; }
       }
     }
     for (let i = 0; i < this.cubes.length; i++) {
-      const delay = 0.12 + i * 0.07;
-      const u = (this.t - delay) / (T_CUT - 0.1);
-      const m = this.cubes[i];
-      if (u < 0) { m.visible = false; continue; }
-      m.visible = true;
-      const e = Math.min(1, u);
+      if (this.fly[i] >= 1) continue;
+      this.fly[i] = Math.min(1, this.fly[i] + dt / 0.55);
+      const e = this.fly[i];
       const s = e * e * (3 - 2 * e);
       const a = this.from[i], b = this.to[i];
-      const lift = Math.sin(Math.min(1, e) * Math.PI) * 0.22;
+      if (!a || !b) continue;
+      const lift = Math.sin(Math.min(1, e) * Math.PI) * 0.28;
+      const m = this.cubes[i];
       m.position.set(
         a.x + (b.x - a.x) * s,
         a.y + (b.y - a.y) * s + lift,
         a.z + (b.z - a.z) * s,
       );
-      m.rotation.x = e * 1.4;
-      m.rotation.y = e * 0.8 + i * 0.4;
-    }
-    if (this.t >= T_CUT + 0.12) {
-      this.playing = false;
-      if (this.bar) this.bar.visible = false;
-      const cb = this._onDone;
-      this._onDone = null;
-      if (cb) cb();
+      m.rotation.x = e * 1.2;
+      m.rotation.y = e * 0.7 + i * 0.35;
     }
   }
 
-  /** Proben bleiben in der Schachtel sichtbar (nach der Animation). */
   has() { return this.group.visible && !!this.lux; }
 
   stop(hide = true) {
-    this.playing = false;
-    this._onDone = null;
+    this.mode = null;
     if (hide) this.clear();
   }
 
   clear() {
-    this.playing = false;
+    this.mode = null;
     this.lux = null;
+    this.slices = 0;
+    this.cubeCount = 0;
+    this.cutFrac = 0;
+    this._hideBarIn = null;
     this.group.visible = false;
     this._clearMeshes();
   }
 }
+
+export const SAMPLE_SLICES = N_SLICES;
+export const SAMPLE_CUBES_PER = CUBES_PER;

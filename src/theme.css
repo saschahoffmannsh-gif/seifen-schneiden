@@ -1185,3 +1185,7 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
   .lx-lab { font-size: 11px; }
 }
 .lu-sort.lu-lux .lu-sw { box-shadow: inset 0 0 0 1px rgba(200,160,40,.5), 0 0 6px rgba(232,198,90,.55); }
+
+/* SS-33b: beim Probenschneiden die drei Pack-Kacheln aus, mehr Platz zum Wischen */
+body.sample-cut .st-tiles { display: none; }
+body.sample-cut .st-probe { padding-bottom: 2px; }

@@ -84,11 +84,12 @@ export function luxPay(lux, pct = 10) {
  * (an ihn) und aktueller Freundschaft. Halbiert, wenn der letzte Auftrag schon
  * denselben Anteil hatte.
  */
-export function sampleChance(count, hearts = 0, repeat = false) {
+export function sampleChance(count, hearts = 0, repeat = false, rich = false) {
   const n = Math.max(0, count | 0);
   if (n <= 0) return 0;
   let p = n >= 3 ? 0.52 : n === 2 ? 0.42 : 0.28;
   p += Math.max(0, hearts | 0) * 0.03;
+  if (rich) p += 0.04; // zwei Scheiben in einer Probe: etwas großzügiger
   if (repeat) p *= 0.5;
   return Math.min(0.72, p);
 }
@@ -102,11 +103,15 @@ export function sampleCount(name, key) {
   return samplesOf(name)[key] | 0;
 }
 
-export function recordSample(name, key) {
+export function recordSample(name, key, { rich = false } = {}) {
   if (!name || !LUX_BY_KEY[key]) return 0;
   const r = friendRec(name);
   if (!r.samples || typeof r.samples !== 'object') r.samples = {};
   r.samples[key] = (r.samples[key] || 0) + 1;
+  if (rich) {
+    if (!r.sampleRich || typeof r.sampleRich !== 'object') r.sampleRich = {};
+    r.sampleRich[key] = true;
+  }
   save.flush();
   return r.samples[key];
 }
@@ -132,7 +137,8 @@ export function rollLuxuryAnteil(customer, { unlocked, rnd = Math.random } = {})
   const hits = [];
   for (const lux of pool) {
     const n = counts[lux.key] | 0;
-    const p = sampleChance(n, hearts, rec.lastLux === lux.key);
+    const rich = !!(rec.sampleRich && rec.sampleRich[lux.key]);
+    const p = sampleChance(n, hearts, rec.lastLux === lux.key, rich);
     if (p > 0 && rnd() < p) hits.push({ lux, w: n });
   }
   if (!hits.length) return null;
