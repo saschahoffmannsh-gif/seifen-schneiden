@@ -1,8 +1,7 @@
 // Lose Würfel: ein vorab reservierter Pool in EINEM InstancedMesh (ein Draw Call).
-// Eigene, sehr billige Physik: Würfel fallen senkrecht, rutschen/rollen dann wie Schüttgut
-// hangabwärts (Höhenfeld), Schalenwand, Boden.
-// Liegende Würfel werden "eingefroren" und nicht mehr berechnet. Kein Physik-Engine,
-// keine Allokationen im Frame (alle Vektoren/Matrizen werden wiederverwendet).
+// SS-25: leichte Eigenphysik ohne Engine – Pop nach außen/oben, Tumble, Rutschen über
+// die Restseife (auch nach links/rechts), dann Schale (milde Sprünge, Reibung, Schlaf).
+// Liegende Würfel werden eingefroren. Keine Allokationen im Frame.
 import * as THREE from 'three';
 import { BOWL, CUBE, PHYS, MOULD_CUBES } from './config.js';
 
@@ -15,22 +14,23 @@ const GRID_OFF = (GRID * CUBE) / 2;
 
 // Schüttgut-Verhalten des Haufens
 const PILE = {
-  repose: 0.7,      // ab so vielen Würfelhöhen Unterschied zum Nachbarn rutscht ein Würfel weiter (flacher Böschungswinkel)
-  slideSpeed: 0.55, // Rutsch-/Rollgeschwindigkeit hangabwärts
-  outward: 0.25,    // leichter Zug nach außen beim Rutschen (füllt die Schale)
-  maxHops: 60,       // Sicherheitsgrenze: so oft darf ein Würfel weiterrutschen
+  repose: 0.42,     // flacher, breiter Haufen
+  slideSpeed: 0.62, // Rutsch-/Rollgeschwindigkeit hangabwärts
+  outward: 0.16,    // leichter Zug nach außen, ohne zwei Ohren am Rand
+  maxHops: 70,
 };
+const ACTIVE_CAP = 700;  // weiches Limit: langsame Würfel in der Schale früher einschlafen
 const NB_X = [1, -1, 0, 0, 1, 1, -1, -1];
 const NB_Z = [0, 0, 1, -1, 1, -1, 1, -1];
 const NB_W = [1, 1, 1, 1, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2, Math.SQRT1_2];
 
 // Klinge unter der Scheibe: hebt gerade gelöste Würfel leicht von der Schnittfläche ab
 export const BLADE = {
-  lift: CUBE * 0.6,       // so weit stehen die Würfel auf der Klingenflanke von der Schnittfläche ab
-  ramp: CUBE * 1.4,       // über diese Höhe hinter der Schneide wächst das Anheben (Keil der Klinge)
-  height: 0.17,      // Klingenhöhe (Schneide -> Rücken), wie in knife.js
-  push: CUBE * 0.056,     // max. Anheben pro Physik-Schritt (weich, kein Springen)
-  stick: [0.12, 0.32], // so lange liegen sie zunächst ruhig auf der Klinge (s), dann rutschen sie ab
+  lift: CUBE * 0.35,      // kurzer, kleiner Impuls von der Klinge, dann sofort der Pop
+  ramp: CUBE * 1.0,
+  height: 0.17,
+  push: CUBE * 0.07,
+  stick: [0, 0.04],       // kaum liegen bleiben – die Schicht bricht sofort
 };
 
 const _m = new THREE.Matrix4();
@@ -92,22 +92,27 @@ export class LooseCubes {
     this.hops[i] = 0; this.hit[i] = 0; this.lastCell[i] = -1; this.sliding[i] = 0;
     const o = i * 3;
     this.pos[o] = x; this.pos[o + 1] = y; this.pos[o + 2] = z;
-    // Würfel fallen senkrecht genau dort runter, wo sie sich von der Seife lösen:
-    // kein Zug zur Mitte, nur ein winziger Zufall, damit es nicht wie ein Raster aussieht.
-    this.vel[o] = (Math.random() - 0.5) * 0.06;
-    this.vel[o + 1] = -Math.random() * 0.15;
-    this.vel[o + 2] = (Math.random() - 0.5) * 0.06;
+    this.rot[o] = rotX; this.rot[o + 1] = (Math.random() - 0.5) * 0.4; this.rot[o + 2] = (Math.random() - 0.5) * 0.4;
+    // SS-25: Pop nach oben/außen, seitlich weg, Tumble um alle Achsen
+    this.spin[o] = (Math.random() - 0.5) * 16;
+    this.spin[o + 1] = (Math.random() - 0.5) * 14;
+    this.spin[o + 2] = (Math.random() - 0.5) * 16;
     if (this.slope.on) {
-      // die Klinge fährt darunter: kaum Eigenbewegung, sie werden gleich sanft angehoben (siehe step)
-      const m = this.slope.m, pd = Math.random() * 0.06, ps = (Math.random() - 0.5) * 0.04;
-      this.vel[o] = ps - m[4] * pd; this.vel[o + 1] = -m[5] * pd; this.vel[o + 2] = -m[6] * pd;
-      this.stick[i] = this.slope.bladeOn ? BLADE.stick[0] + Math.random() * (BLADE.stick[1] - BLADE.stick[0]) : 0;
+      const sl = this.slope, e = sl.inv, m = sl.m;
+      const lx = e[0] * x + e[4] * y + e[8] * z + e[12];
+      const pop = 0.32 + Math.random() * 0.48;                 // aus der Fläche / leicht nach oben
+      const side = (lx >= 0 ? 1 : -1) * (0.16 + Math.random() * 0.48) + (Math.random() - 0.5) * 0.32;
+      const along = 0.22 + Math.random() * 0.42;                // hangabwärts / mit dem Schnitt, etwas mehr nach vorne
+      this.vel[o]     =  m[0] * side - m[4] * along + m[8] * pop;
+      this.vel[o + 1] =  m[1] * side - m[5] * along + m[9] * pop;
+      this.vel[o + 2] =  m[2] * side - m[6] * along + m[10] * pop;
+      this.stick[i] = sl.bladeOn ? BLADE.stick[0] + Math.random() * (BLADE.stick[1] - BLADE.stick[0]) : 0;
+    } else {
+      this.vel[o] = (Math.random() - 0.5) * 0.25;
+      this.vel[o + 1] = 0.15 + Math.random() * 0.35;
+      this.vel[o + 2] = (Math.random() - 0.5) * 0.25;
+      this.stick[i] = 0;
     }
-    this.rot[o] = rotX; this.rot[o + 1] = 0; this.rot[o + 2] = 0;   // gekippte Seife: Würfel starten in ihrer Lage
-    const k = this.slope.on ? 0.25 : 1;             // auf der Schräge liegen sie erst ruhig auf, dann rutschen/kippen sie
-    this.spin[o] = (Math.random() - 0.5) * 5 * k;
-    this.spin[o + 1] = (Math.random() - 0.5) * 3 * k;
-    this.spin[o + 2] = (Math.random() - 0.5) * 5 * k;
     this.mesh.setColorAt(i, _tmpColor.setRGB(r, g, b));
     if (i < this.colMin) this.colMin = i;
     if (i > this.colMax) this.colMax = i;
@@ -151,7 +156,8 @@ export class LooseCubes {
         const lx = e[0] * x + e[4] * y + e[8] * z + e[12];
         const ly = e[1] * x + e[5] * y + e[9] * z + e[13];
         const lz = e[2] * x + e[6] * y + e[10] * z + e[14];
-        if (lx > -sl.halfX - HALF * 0.4 && lx < sl.halfX + HALF * 0.4 && ly > sl.lipBottomY - HALF * 0.5 && ly < sl.topY + HALF && lz > sl.backZ) {
+        const sideLimit = sl.halfX + HALF * 0.12;
+        if (lx > -sideLimit && lx < sideLimit && ly > sl.lipBottomY - HALF * 0.5 && ly < sl.topY + HALF && lz > sl.backZ) {
           let f = Math.max(this.surfZ(ly - HALF * 0.8, lx), this.surfZ(ly + HALF * 0.8, lx));
           // Klinge: zwischen Schneide und Rücken liegt die Klingenflanke etwas vor der Schnittfläche;
           // direkt hinter der Schneide wächst das Anheben (Keil) -> Reihe für Reihe heben sich die Würfel ab
@@ -184,34 +190,53 @@ export class LooseCubes {
               this.stick[i] -= h;
               const target = Math.max(0, -sl.bladeVy);
               nv = vt + (target - vt) * 0.35;
-              V[o] *= 0.8;
               S[o] = S[o] * 0.85 + (Math.random() - 0.5) * 1.4;
               S[o + 1] *= 0.8; S[o + 2] = S[o + 2] * 0.85 + (Math.random() - 0.5) * 1.0;
             } else {
-              // Gleitreibung (je Würfel etwas anders: manche rutschen, manche bremsen und kippen); Stahl ist glatter
-              const mu = onBlade ? 0.1 + 0.25 * r01 : 0.15 + 0.72 * r01 * r01;
-              const fr = mu * PHYS.gravity * h * Math.abs(ny);      // Normalkraft ~ g·cos(Neigung)
+              // wenig Reibung, damit sie seitlich wegwandern und nicht als Säule rutschen
+              const mu = onBlade ? 0.06 + 0.1 * r01 : 0.04 + 0.12 * r01;
+              const fr = mu * PHYS.gravity * h * Math.abs(ny);
               nv = vt > 0 ? Math.max(0, vt - fr) : Math.min(0, vt + fr);
-              V[o] *= 0.985;                                         // seitlich kaum Drift
-              // Kippen: ein Teil der Würfel überschlägt sich hangabwärts (Achse = Welt-x), der Rest rutscht flach
-              const roll = r01 > 0.45 ? -nv / CUBE * (0.35 + 0.5 * r01) : 0;
-              S[o] += (roll - S[o]) * 0.08;
-              S[o + 1] *= 0.9; S[o + 2] *= 0.9;
-              if (pen > HALF * 0.5) S[o] -= 6 + 8 * r01;              // Stufe: kippt nach vorne über
+              const roll = r01 > 0.3 ? -nv / CUBE * (0.45 + 0.7 * r01) : 0;
+              S[o] += (roll - S[o]) * 0.12;
+              S[o + 1] *= 0.96; S[o + 2] *= 0.96;
+              if (pen > HALF * 0.5) S[o] -= 8 + 10 * r01;
             }
             V[o] += (nv - vt) * ux; V[o + 1] += (nv - vt) * uy; V[o + 2] += (nv - vt) * uz;
+            // Kanten links/rechts: nach außen schieben, dann frei fallen
+            const edgeAmt = Math.max(0, (Math.abs(lx) - (sl.halfX - CUBE)) / (CUBE + HALF * 0.12));
+            if (edgeAmt > 0) {
+              const sgn = lx >= 0 ? 1 : -1;
+              const push = (1.4 + 2.0 * edgeAmt) * h;
+              V[o] += m[0] * sgn * push; V[o + 1] += m[1] * sgn * push; V[o + 2] += m[2] * sgn * push;
+            } else {
+              // auf der Fläche leichten Seitenschub weg von der Mitte
+              const sgn = lx >= 0 ? 1 : -1;
+              const push = (0.7 + 0.5 * ((i * 0.381966) % 1)) * h;
+              V[o] += m[0] * sgn * push; V[o + 1] += m[1] * sgn * push; V[o + 2] += m[2] * sgn * push;
+            }
           }
         }
       }
 
-      // 2) Schalenwand (kegelförmig): radial zurückschieben und abprallen
+      // 2) Schalenwand (Kegel): schräge Normale, milder Bounce, an der Wand zur Mitte rutschen
       const maxR = BOWL.floorR + Math.min(Math.max(y, 0), BOWL.height) * slope - HALF;
       const rr = x * x + z * z;
       if (rr > maxR * maxR) {
-        const r = Math.sqrt(rr), nx = x / r, nz = z / r;
-        x = nx * maxR; z = nz * maxR;
-        const vn = V[o] * nx + V[o + 2] * nz;
-        if (vn > 0) { V[o] -= 1.4 * vn * nx; V[o + 2] -= 1.4 * vn * nz; }
+        const r = Math.sqrt(rr) || 1, invL = 1 / Math.sqrt(1 + slope * slope);
+        const onx = (x / r) * invL, ony = -slope * invL, onz = (z / r) * invL;
+        const penW = r - maxR;
+        x -= onx * penW; y -= ony * penW; z -= onz * penW;
+        const vn = V[o] * onx + V[o + 1] * ony + V[o + 2] * onz;
+        if (vn > 0) {
+          const e = vn > 1.2 ? 1.22 : 1.12;   // leichter Bounce, bei Tempo etwas mehr
+          V[o] -= e * vn * onx; V[o + 1] -= e * vn * ony; V[o + 2] -= e * vn * onz;
+        }
+        // hangabwärts an der Innenwand (nach innen und unten)
+        const tr = -slope * invL, ty = -invL;
+        const boost = 2.4 * h;
+        V[o] += (x / r) * tr * boost; V[o + 1] += ty * boost; V[o + 2] += (z / r) * tr * boost;
+        V[o] *= 0.98; V[o + 2] *= 0.98;
       }
 
       // 3) Boden bzw. Höhenfeld der schon liegenden Würfel
@@ -219,7 +244,7 @@ export class LooseCubes {
       const ground = this.heights[c];
       if (y - HALF <= ground && V[o + 1] <= 0) {
         y = ground + HALF;
-        V[o + 1] = -V[o + 1] * 0.1;
+        V[o + 1] = -V[o + 1] * (V[o + 1] < -0.6 ? 0.32 : 0.16);
         // Geräusch genau beim ersten Aufprall (nicht erst beim Liegenbleiben nach dem Rutschen)
         if (!this.hit[i]) { this.hit[i] = 1; if (this.onLand) this.onLand(); }
         // Schüttgut: Ist ein Nachbar deutlich tiefer, rollt/rutscht der Würfel dorthin (animiert,
@@ -244,10 +269,21 @@ export class LooseCubes {
           V[o] = V[o] * 0.3 + dx * sp; V[o + 2] = V[o + 2] * 0.3 + dz * sp;
           S[o] = dz * 9; S[o + 2] = -dx * 9;      // kippt in Rutschrichtung
         } else if (!this.sliding[i]) {
-          // Boden/Haufen bremst: Würfel rutscht noch kurz aus und bleibt dann liegen
-          V[o] *= 0.82; V[o + 2] *= 0.82;
-          S[o] *= 0.6; S[o + 1] *= 0.6; S[o + 2] *= 0.6;
-          if (V[o + 1] < 0.3 && V[o] * V[o] + V[o + 2] * V[o + 2] < 0.04) {
+          // Boden: bei Tempo gleiten, bei langsamer Fahrt stärker bremsen (0,5–1 s)
+          const spd2pre = V[o] * V[o] + V[o + 2] * V[o + 2];
+          const damp = spd2pre > 0.25 ? 0.97 : spd2pre > 0.08 ? 0.93 : 0.86;
+          V[o] *= damp; V[o + 2] *= damp;
+          S[o] *= 0.86; S[o + 1] *= 0.86; S[o + 2] *= 0.86;
+          const rl = Math.sqrt(x * x + z * z);
+          if (rl > 0.62) {
+            const pull = (rl - 0.55) * 2.2 * h;
+            V[o] -= (x / rl) * pull; V[o + 2] -= (z / rl) * pull;
+          }
+          const spd2 = V[o] * V[o] + V[o + 2] * V[o + 2];
+          if (this.activeCount > ACTIVE_CAP && y < 0.5 && spd2 < 0.55) {
+            P[o] = x; P[o + 1] = y; P[o + 2] = z; this.settle(i); continue;
+          }
+          if (V[o + 1] < 0.28 && spd2 < 0.03) {
             // vor dem Einfrieren nochmal prüfen: inzwischen können hier andere Würfel liegen
             if (this.hops[i] < PILE.maxHops && this.downhill(c, ground) >= 0) { this.lastCell[i] = -1; P[o] = x; P[o + 1] = y; P[o + 2] = z; this.writeMatrix(i); continue; }
             P[o] = x; P[o + 1] = y; P[o + 2] = z;

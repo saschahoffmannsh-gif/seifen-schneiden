@@ -1,14 +1,14 @@
 // Schneide-Gestell: Seifenblock + Messer hängen gemeinsam an einem Drehpunkt
-// (hintere Unterkante der Seife). Beim Schneiden kippt alles weich um 45° nach hinten, wie auf
+// (hintere Unterkante der Seife). Beim Schneiden kippt alles weich um 58° nach hinten, flacher als
 // einer schräg gehaltenen Handfläche; die gelösten Würfel rutschen dann über die schräge
 // Schnittfläche nach vorne-unten und purzeln in die Schale.
 // Alles in "Block-Koordinaten" (wie früher die Welt): inner.matrixWorld bildet sie in die Welt ab.
 import * as THREE from 'three';
 import { BLOCK, CUBE, BLOCK_BASE_Y } from './config.js';
 
-export const TILT = THREE.MathUtils.degToRad(45);   // Neigung nach hinten
+export const TILT = THREE.MathUtils.degToRad(58);   // SS-25: flacher gehalten, die obere Fläche zeigt mehr zur Kamera
 const TILT_TIME = 0.75;                              // s für Hinein-/Herauskippen
-const FWD = 0.38;                                    // gekippt rückt alles etwas nach vorne (über die Schalenmitte)
+const FWD = 0.57;                                    // mit 58° weiter nach vorne, damit die Vorderkante über der Schale bleibt
 const BH = BLOCK.ny * CUBE, BD = BLOCK.nz * CUBE;
 
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);   // smootherstep: weich an beiden Enden
