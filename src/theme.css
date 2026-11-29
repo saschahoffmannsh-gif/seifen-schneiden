@@ -242,7 +242,7 @@ body.has-actions #actions .btn { min-height: 50px; }
   font: 400 18px/1 var(--f-display); color: var(--sage-d);
   letter-spacing: .02em;
 }
-.mood-bar { background: #f7e6ee; box-shadow: inset 0 0 0 1.5px var(--ol); height: 8px; width: 58px; }
+.mood-bar { background: #f7e6ee; box-shadow: inset 0 0 0 1.5px var(--ol); height: 12px; width: 88px; }
 .mood-bar > i { background: #ff6f91; box-shadow: inset 0 2px 0 rgba(255,255,255,.35); }
 .mood.mid .mood-bar > i { background: var(--sun); }
 .mood.low .mood-bar > i { background: #d4b4bc; }
@@ -254,7 +254,7 @@ body.has-actions #actions .btn { min-height: 50px; }
 .mx-grade.g-ok { background: #f3e9f7; }
 .st-mood { margin-left: 2px; }
 .oc-mood { margin-top: 4px; }
-.oc-mood .mood-bar { width: 48px; }
+.oc-mood .mood-bar { width: 64px; }
 @media (prefers-reduced-motion: reduce) {
   #order-progress .mx-cheer { animation: none; }
 }
@@ -349,30 +349,6 @@ body.has-actions #hint:not(:empty) { padding: 4px 13px 5px; font-size: 13px; }
 .q-row:last-child { font: 400 19px var(--f-display); color: var(--ol); }
 .q-row:last-child b { font: 400 24px var(--f-display); color: var(--sun-e); }
 .q-row:last-child .coin { width: 24px; height: 24px; }
-
-/* ---------- Seifenschrank ---------- */
-.cab { border: 4px solid var(--ol); border-radius: 26px; box-shadow: inset 0 0 0 5px #5d3a27, inset 0 0 0 7px rgba(255, 210, 140, .45), var(--sh-3); }
-.cab-title { top: -24px; padding: 8px 24px 11px; font-size: 22px; }
-#cab-close { top: -22px; right: -14px; }
-#cab-find { font: 600 14px var(--f-body); color: var(--ol); background: #fffdf6; border: 3px solid var(--ol); box-shadow: 0 3px 0 rgba(0, 0, 0, .3); margin-top: 10px; }
-.drawer { border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(60, 30, 10, .65), inset 0 3px 0 rgba(255, 230, 190, .4), 0 3px 0 rgba(0, 0, 0, .35); }
-.drawer .lab { border-radius: 8px; box-shadow: 0 0 0 2px var(--ol), 0 2px 0 2px rgba(0, 0, 0, .2); background: linear-gradient(#fffdf6, #ffeed0); }
-.drawer .nm { font-family: var(--f-body); font-weight: 600; color: var(--ol); }
-.drawer.out { box-shadow: inset 0 0 0 2px rgba(60, 30, 10, .5), 0 0 0 3px var(--sun), 0 0 0 5px var(--ol), 0 8px 14px rgba(0, 0, 0, .45); }
-.drawer.out:not(.has-cnt)::after { background-color: var(--mint-d); box-shadow: 0 0 0 2.5px var(--ol); }
-.drawer.has-cnt .cnt {
-  background: linear-gradient(180deg, var(--sun-l), var(--sun) 55%, var(--sun-d)); border: 2.5px solid var(--ol); color: var(--ol);
-  font: 400 17px/22px var(--f-display); box-shadow: 0 2px 0 var(--ol-a); height: 28px; min-width: 30px;
-}
-.drawer .cnt small { font: 600 10px/22px var(--f-body); color: var(--sun-e); }
-.drawer.cnt-edit .cnt-minus { background: linear-gradient(180deg, #ff9a9a, var(--cherry) 55%, var(--cherry-d)); box-shadow: 0 0 0 2.5px var(--ol), 0 2px 0 2.5px var(--ol-a); }
-.drawer.cnt-edit .cnt-minus::after { background: #fff; height: 3px; top: 12.5px; }
-.cab-more i { background: #fffdf6; box-shadow: 0 0 0 2.5px var(--ol), 0 3px 0 2px rgba(0, 0, 0, .3); width: 28px; height: 28px; }
-.cab-more i::after { left: 9px; top: 10px; border-color: var(--ol); border-width: 3px 3px 0 0; }
-.cab-more.left i::after { left: 11px; }
-#cab-pages i { background: rgba(255, 250, 240, .35); } #cab-pages i.on { background: var(--sun); }
-#cab-msg { background: var(--ol); color: #fff; font: 600 14px var(--f-body); border: 2.5px solid #fff; }
-#cab-foot .btn { min-height: 54px; font-size: 19px; }
 
 /* ---------- Startbildschirm ---------- */
 .st-bg {
@@ -739,7 +715,11 @@ body.landscape #station { position: fixed; left: 12px; bottom: calc(var(--sa-bot
 .st-tile.sel { box-shadow: 0 0 0 3px #ffd43b, 0 2px 0 var(--ol-a); transform: translateY(-1px); }
 .st-tile:active { transform: scale(.96); }
 @media (max-height: 800px) { .st-tile b { font-size: 11.5px; } .so img { width: 30px; height: 30px; } #station { gap: 5px; } }
-@media (max-width: 380px) { .st-tile b { display: none; } .st-tile { gap: 0; } }
+@media (max-width: 380px) {
+  .st-tile { gap: 3px; padding: 0 3px; min-height: 42px; }
+  .st-tile b { display: inline; font-size: 10.5px; letter-spacing: -.02em; }
+  .st-tile svg { width: 18px; height: 18px; }
+}
 .st-extra { position: relative; left: auto; top: auto; transform: none; align-self: center; z-index: 2; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; background: #fff8dc; border: 2px solid var(--ol); font: 600 11px var(--f-body); color: var(--ol); }
 .st-extra .star { width: 13px; height: 13px; color: #f6a91a; }
 /* SS-15b Schritte: nur passende Kacheln aktiv, Schritt-Hinweis unten im Knopf-Stil */
@@ -904,7 +884,7 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
   100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.4); opacity: 0; }
 }
 #fx-layer .fx-streak {
-  position: absolute; left: 50%; height: 7px; border-radius: 6px;
+  position: absolute; left: 50%; height: 9px; border-radius: 6px;
   background: linear-gradient(90deg, transparent, #fff8e8 40%, #ffd27a 80%, transparent);
   filter: blur(0.4px);
   animation: fxStreak .55s ease-out both;
@@ -914,7 +894,7 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
 @keyframes fxStreak {
   0% { transform: translate(-50%, -50%) scaleX(calc(var(--dir, 1) * .2)); opacity: 0; }
   30% { opacity: 1; }
-  100% { transform: translate(calc(-50% + var(--dir, 1) * 42vw), -50%) scaleX(var(--dir, 1)); opacity: 0; }
+  100% { transform: translate(calc(-50% + var(--dir, 1) * 52vw), -50%) scaleX(var(--dir, 1)); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   #fx-layer .fx-coin, #fx-layer .fx-spark, #fx-layer .fx-streak { animation: none; display: none; }
@@ -928,3 +908,12 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
 #guide .g-skip { font: 600 12.5px var(--f-body); }
 #guide #guide-next { --b: var(--mint); --b-l: var(--mint-l); --b-d: var(--mint-d); --b-e: var(--mint-e); }
 #settings #set-tutorial { font-size: 13px; padding: 6px 10px; white-space: nowrap; }
+
+/* SS-29: Münzen links auf schmalen Schirmen (Theke/Küche) */
+@media (max-width: 400px) {
+  #hud { justify-content: flex-start; gap: 8px; }
+  .pill .coin.big { width: 32px; height: 32px; margin-left: -8px; }
+}
+.oc-mood .mood-h, .oc-mood .mood-face { width: 22px; height: 22px; }
+.st-mood .mood-h, .st-mood .mood-face { width: 22px; height: 22px; }
+#q-stars .qs .qs-fill { color: var(--sun); }

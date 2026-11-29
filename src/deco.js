@@ -44,7 +44,7 @@ function fitText(c, text, x, y, maxW, style, family, size, color) {
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -64,7 +64,7 @@ export class Deco {
     this.mat = {
       // Perlmutt: schillernd (Iridescence), weicher Glanz (Sheen), Klarlack-Reflexe aus der Umgebung
       pearl: new THREE.MeshPhysicalMaterial({ roughness: 0.22, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08,
-        iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 520], sheen: 0.6, sheenRoughness: 0.35, sheenColor: 0xfff2f6, envMapIntensity: 1.6 }),
+        iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 520, sheen: 0.6, sheenRoughness: 0.35, sheenColor: 0xfff2f6, envMapIntensity: 1.6 }),
       metal: new THREE.MeshStandardMaterial({ roughness: 0.16, metalness: 1, envMapIntensity: 1.8 }),
       heart: new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 }),
       rose: new THREE.MeshStandardMaterial({ ...veg, roughness: 0.75 }),
@@ -519,7 +519,7 @@ export class Deco {
     const sun = new THREE.DirectionalLight(0xfff0dc, 1.4); sun.position.set(1.5, 4, 2.5); sc.add(sun);
     const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 10);
     const px = new Uint8Array(S * S * 4), cv = document.createElement('canvas'); cv.width = cv.height = S;
-    const c2 = cv.getContext('2d'), img = c2.createImageData(S, S);
+    const c2 = cv.getContext('2d', { willReadFrequently: true }), img = c2.createImageData(S, S);
     const prevTarget = renderer.getRenderTarget(), prevAlpha = renderer.getClearAlpha(), prevColor = new THREE.Color();
     renderer.getClearColor(prevColor); renderer.setClearColor(0x000000, 0);
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.03, 32), new THREE.MeshStandardMaterial({ color: 0xece6dc, roughness: 0.4 }));

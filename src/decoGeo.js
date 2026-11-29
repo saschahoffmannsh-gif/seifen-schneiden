@@ -3,6 +3,15 @@
 // Rosenknospe) aus geformten Blütenblättern, und eine echte Schleife (zwei Schlaufen, Knoten, zwei Enden)
 // als Band-Fläche entlang einer Kurve. Farbverläufe über Vertex-Farben (Instanz-Farbe multipliziert).
 import * as THREE from 'three';
+
+const _toNI = THREE.BufferGeometry.prototype.toNonIndexed;
+if (!_toNI.__safe) {
+  THREE.BufferGeometry.prototype.toNonIndexed = function toNonIndexedSafe() {
+    if (!this.index) return this;
+    return _toNI.call(this);
+  };
+  THREE.BufferGeometry.prototype.toNonIndexed.__safe = true;
+}
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const _c = new THREE.Color();

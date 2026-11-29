@@ -9,6 +9,15 @@
 //    Kontaktschatten: 1 InstancedMesh
 //  * Matrizen werden nur geschrieben, wenn sich etwas bewegt; Raycast nur beim Antippen
 import * as THREE from 'three';
+
+const _toNI = THREE.BufferGeometry.prototype.toNonIndexed;
+if (!_toNI.__safe) {
+  THREE.BufferGeometry.prototype.toNonIndexed = function toNonIndexedSafe() {
+    if (!this.index) return this;
+    return _toNI.call(this);
+  };
+  THREE.BufferGeometry.prototype.toNonIndexed.__safe = true;
+}
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { makeBlobTexture, rng } from './setting/textures.js';
@@ -234,9 +243,14 @@ export class Packages {
     };
     // SS-17 Sammel-Schachteln: kompakt (gestapelt bzw. hochkant gereiht), Muster planar in Grund-Dichte
     for (const [n, L] of Object.entries(MULTI)) {
-      const W = L.w, D = L.d, H = L.h, parts = [
+      const W = L.w, D = L.d, H = L.h;
+      // SS-29: gestapelte Schachtel hat vorn nur eine niedrige Lippe, solange der Deckel ab ist,
+      // damit die erste Seife nicht hinter der Vorderwand verschwindet. Das obere Vorderstück
+      // (front) wird erst wieder gesetzt, wenn die Schachtel zu ist.
+      const lipH = L.mode === 'stack' ? PKG.wall + SOAP_T * L.s * 0.58 : H;
+      const parts = [
         rb(W, t, D, 0, t / 2, 0),
-        rb(W, H, t, 0, H / 2, D / 2 - t / 2), rb(W, H, t, 0, H / 2, -D / 2 + t / 2),
+        rb(W, lipH, t, 0, lipH / 2, D / 2 - t / 2), rb(W, H, t, 0, H / 2, -D / 2 + t / 2),
         rb(t, H, D - 2 * t, W / 2 - t / 2, H / 2, 0), rb(t, H, D - 2 * t, -W / 2 + t / 2, H / 2, 0),
       ];
       if (L.mode === 'row') {   // niedrige Stege zwischen den hochkant stehenden Seifen
@@ -245,7 +259,12 @@ export class Packages {
       }
       const body = planarUV(mergeGeometries(parts), w, h, d);
       const lid = planarUV(new RoundedBoxGeometry(W + 2 * lidPad, lidH, D + 2 * lidPad, 2, 0.02).translate(0, lidH / 2, 0), w + 2 * lidPad, lidH, d + 2 * lidPad);
-      FAM['box' + n] = { body, lid, mB: A(false, 1, {}, true), mL: A(true, 1, {}, true), foot: [W, D], h: H, tissue: FAM.box.tissue, members: 'box', multi: +n };
+      const entry = { body, lid, mB: A(false, 1, {}, true), mL: A(true, 1, {}, true), foot: [W, D], h: H, tissue: FAM.box.tissue, members: 'box', multi: +n };
+      if (L.mode === 'stack') {
+        const gateH = Math.max(0.05, H - lipH);
+        entry.front = planarUV(rb(W, gateH, t, 0, lipH + gateH / 2, D / 2 - t / 2), w, h, d);
+      }
+      FAM['box' + n] = entry;
     }
     this.fams = FAM;
     for (const [key, f] of Object.entries(FAM)) {
@@ -255,8 +274,15 @@ export class Packages {
       f.lid.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(f.n), 1));
       f.bodyMesh = new THREE.InstancedMesh(f.body, f.mB, f.n);
       f.lidMesh = new THREE.InstancedMesh(f.lid, f.mL, f.n);
+      if (f.front) {
+        f.front.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(f.n), 1));
+        f.frontMesh = new THREE.InstancedMesh(f.front, f.mB, f.n);
+      }
       f.used = 0;
-      if (f.multi) f.bodyMesh.visible = f.lidMesh.visible = false;   // nur sichtbar, solange eine Sammel-Schachtel benutzt wird
+      if (f.multi) {
+        f.bodyMesh.visible = f.lidMesh.visible = false;   // nur sichtbar, solange eine Sammel-Schachtel benutzt wird
+        if (f.frontMesh) f.frontMesh.visible = false;
+      }
     }
 
     // Schleifen auf den Deckeln
@@ -281,12 +307,19 @@ export class Packages {
       const f = FAM[ty.shape];
       const sl = { type: ty, fam: f, base: f, inst: f.used++, bow: -1, fit: FIT[ty.shape] };
       f.body.attributes.aTile.array[sl.inst] = i; f.lid.attributes.aTile.array[sl.inst] = i;
-      if (ty.shape === 'box') for (const n of Object.keys(MULTI)) { const m = FAM['box' + n]; m.body.attributes.aTile.array[sl.inst] = i; m.lid.attributes.aTile.array[sl.inst] = i; }
+      if (ty.shape === 'box') for (const n of Object.keys(MULTI)) {
+        const m = FAM['box' + n];
+        m.body.attributes.aTile.array[sl.inst] = i; m.lid.attributes.aTile.array[sl.inst] = i;
+        if (m.front) m.front.attributes.aTile.array[sl.inst] = i;
+      }
       if (ty.bow) { sl.bow = wi; this.bow.setColorAt(wi, new THREE.Color(ty.bow)); wi++; }
       return sl;
     });
+    this.frontOpen = new Uint8Array(N);
     for (const f of Object.values(FAM)) {
-      for (const m of [f.bodyMesh, f.lidMesh]) { for (let i = 0; i < m.count; i++) m.setMatrixAt(i, _zero); m.frustumCulled = false; scene.add(m); }
+      const meshes = [f.bodyMesh, f.lidMesh];
+      if (f.frontMesh) meshes.push(f.frontMesh);
+      for (const m of meshes) { for (let i = 0; i < m.count; i++) m.setMatrixAt(i, _zero); m.frustumCulled = false; scene.add(m); }
     }
     for (const m of [this.bow, this.blob]) {
       for (let i = 0; i < m.count; i++) m.setMatrixAt(i, _zero);
@@ -339,10 +372,18 @@ export class Packages {
     const old = sl.fam;
     old.bodyMesh.setMatrixAt(sl.inst, _zero); old.lidMesh.setMatrixAt(sl.inst, _zero);
     old.bodyMesh.instanceMatrix.needsUpdate = old.lidMesh.instanceMatrix.needsUpdate = true;
-    if (old.multi) old.bodyMesh.visible = old.lidMesh.visible = this.slots.some((x) => x.fam === old && x !== sl);
+    if (old.frontMesh) { old.frontMesh.setMatrixAt(sl.inst, _zero); old.frontMesh.instanceMatrix.needsUpdate = true; }
+    if (old.multi) {
+      const still = this.slots.some((x) => x.fam === old && x !== sl);
+      old.bodyMesh.visible = old.lidMesh.visible = still;
+      if (old.frontMesh) old.frontMesh.visible = still;
+    }
     sl.fam = want;
     sl.fit = want.multi ? { s: MULTI[want.multi].s, dz: 0 } : FIT[sl.type.shape];   // (Sammel-Schachteln: Lage je Seife über multiPose)
-    if (want.multi) want.bodyMesh.visible = want.lidMesh.visible = true;
+    if (want.multi) {
+      want.bodyMesh.visible = want.lidMesh.visible = true;
+      if (want.frontMesh) want.frontMesh.visible = true;
+    }
   }
 
   /** Alle Päckchen (zu) zurück ins Regal. */
@@ -377,10 +418,26 @@ export class Packages {
     _m.compose(pos, _q, _s.set(scale, scale, scale));
     const sl = this.slots[i];
     sl.fam.bodyMesh.setMatrixAt(sl.inst, _m); sl.fam.bodyMesh.instanceMatrix.needsUpdate = true;
+    this._syncFront(i, _m);
     if (i === this.active) {
       this.tissue.matrix.copy(_m); this.tissue.matrixWorldNeedsUpdate = true;
       this.content.matrix.copy(_m); this.content.matrixWorldNeedsUpdate = true;
     }
+  }
+  /** Vorderwand oben: zu = sichtbar, offen (Deckel ab) = unsichtbar, damit die Seife zu sehen ist. */
+  setFrontOpen(i, open) {
+    if (i == null || i < 0) return;
+    this.frontOpen[i] = open ? 1 : 0;
+    const sl = this.slots[i];
+    if (!sl || !sl.fam.frontMesh) return;
+    sl.fam.bodyMesh.getMatrixAt(sl.inst, _m);
+    this._syncFront(i, _m);
+  }
+  _syncFront(i, bodyM) {
+    const sl = this.slots[i];
+    if (!sl || !sl.fam.frontMesh) return;
+    sl.fam.frontMesh.setMatrixAt(sl.inst, this.frontOpen[i] ? _zero : (bodyM || _m));
+    sl.fam.frontMesh.instanceMatrix.needsUpdate = true;
   }
   /** Deckel i: Unterkante bei pos, Drehung (x/z kippen beim Auf-/Zuklappen). */
   setLid(i, pos, rx, ry, rz, scale) {
@@ -402,6 +459,7 @@ export class Packages {
   heightOf(i) { const f = i >= 0 && this.slots[i] ? this.slots[i].fam : null; return (f && f.h) || PKG.h; }
   lidYOf(i) { return this.heightOf(i) - PKG.lidOver; }
   setClosed(i, pos, rotY, scale) {
+    this.frontOpen[i] = 0;
     this.setBody(i, pos, rotY, scale);
     _p.copy(pos); _p.y += this.lidYOf(i) * scale;
     this.setLid(i, _p, 0, rotY, 0, scale);
@@ -415,6 +473,7 @@ export class Packages {
     _m.copy(_zero);
     const sl = this.slots[i], f = sl.fam;
     f.bodyMesh.setMatrixAt(sl.inst, _zero); f.lidMesh.setMatrixAt(sl.inst, _zero);
+    if (f.frontMesh) { f.frontMesh.setMatrixAt(sl.inst, _zero); f.frontMesh.instanceMatrix.needsUpdate = true; }
     if (sl.bow >= 0) this.bow.setMatrixAt(sl.bow, _zero);
     this.blob.setMatrixAt(i, _zero);
     f.bodyMesh.instanceMatrix.needsUpdate = f.lidMesh.instanceMatrix.needsUpdate = this.bow.instanceMatrix.needsUpdate = this.blob.instanceMatrix.needsUpdate = true;
@@ -475,7 +534,7 @@ export class Packages {
     cam.position.set(0, 1.4, 2.35); cam.lookAt(0, -0.02, 0);
     const px = new Uint8Array(S * S * 4);
     const cv = document.createElement('canvas'); cv.width = cv.height = S;
-    const c2 = cv.getContext('2d'), img = c2.createImageData(S, S);
+    const c2 = cv.getContext('2d', { willReadFrequently: true }), img = c2.createImageData(S, S);
     const prevTarget = renderer.getRenderTarget(), prevAlpha = renderer.getClearAlpha();
     const prevColor = new THREE.Color(); renderer.getClearColor(prevColor);
     renderer.setClearColor(0x000000, 0);

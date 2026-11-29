@@ -30,7 +30,7 @@ const thumbs = {};
 export function additiveThumb(a) {
   if (thumbs[a.id]) return thumbs[a.id];
   const c = document.createElement('canvas'); c.width = c.height = 160;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   // Schälchen
   g.fillStyle = '#efe4d2'; g.beginPath(); g.ellipse(80, 100, 62, 34, 0, 0, 6.283); g.fill();
   g.fillStyle = '#d9c7a8'; g.beginPath(); g.ellipse(80, 92, 54, 24, 0, 0, 6.283); g.fill();

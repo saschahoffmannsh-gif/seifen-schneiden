@@ -293,7 +293,7 @@ export function createKitchenWall(scene, { env, aniso = 1 }) {
     const pts = [];
     const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.024, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe6a8 }), 60);
     const glowC = document.createElement('canvas'); glowC.width = glowC.height = 64;
-    const gg = glowC.getContext('2d'), rg = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    const gg = glowC.getContext('2d', { willReadFrequently: true }), rg = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
     rg.addColorStop(0, 'rgba(255,214,140,0.85)'); rg.addColorStop(0.35, 'rgba(255,190,110,0.32)'); rg.addColorStop(1, 'rgba(255,170,90,0)');
     gg.fillStyle = rg; gg.fillRect(0, 0, 64, 64);
     const glowTex = new THREE.CanvasTexture(glowC); glowTex.colorSpace = THREE.SRGBColorSpace;

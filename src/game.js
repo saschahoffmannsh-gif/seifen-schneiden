@@ -23,7 +23,7 @@ import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DEC
 import { OrderNotes, NOTE_COUNT } from './orderNotes.js';
 import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded } from './orders.js';
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
-import { cabinetLayout } from './cabinet.js';
+import { isDebug } from './debug.js';
 import { save, applyUnlocks, BAR_SLICES, BAR_PRICE, STOCK_MAX } from './save.js';
 import { grantOrderXp, sortPrice, sortLevel, isSortUnlocked, progressInfo } from './progress.js';
 import { mixTolerance, mixAccuracy, starsFromAccuracy, priceFactor, patienceTiming, patienceFromTime, finalRating } from './challenge.js';
@@ -186,7 +186,7 @@ export class Game {
     scene.add(this.liquid);
     // eingebettete Perlen / Goldflocken auf der fertigen Seife (Kinder der Seife -> wandern mit ins Päckchen)
     this.pearlMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshPhysicalMaterial({ color: '#fbf6ee', roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08,
-      iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 520], sheen: 0.6, sheenColor: 0xfff2f6, envMapIntensity: 1.6 }), 48);
+      iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 520, sheen: 0.6, sheenColor: 0xfff2f6, envMapIntensity: 1.6 }), 48);
     this.flakeMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshStandardMaterial({ color: '#e5c25c', roughness: 0.28, metalness: 1 }), 48);
     for (const m of [this.pearlMesh, this.flakeMesh]) { m.count = 0; m.frustumCulled = false; this.bar.add(m); }
     this.showcase = new Showcase(scene);
@@ -205,7 +205,6 @@ export class Game {
     this.take = new Map(); this.stocked = false;
     // Seifen im Regal für diesen Auftrag: soapId -> { pieces: ganze+angeschnittene Stücke, cur: Scheiben im vordersten Stück }
     this.supply = new Map(); this.pending = 0;
-    this.cabLayout = cabinetLayout();
     this.toChoose();
   }
 
@@ -334,6 +333,7 @@ export class Game {
 
   /** Test-Hook: Anteile setzen und Bewertung/Balken aktualisieren, ohne Würfel zu simulieren. */
   debugSetMix(pctsById, fill) {
+    if (!isDebug()) return null;
     this.pcts = { ...(this.pcts || {}) };
     for (const s of SOAP_BY_ID) this.pcts[s.id] = 0;
     let sum = 0;
@@ -358,6 +358,7 @@ export class Game {
 
   /** Test-Hook: verstrichene Arbeitszeit (s) setzen und die Laune-Leiste zeichnen. */
   debugSetPatience(seconds) {
+    if (!isDebug()) return null;
     this.patElapsed = Math.max(0, +seconds || 0);
     this.patStarted = true;
     this._patShown = -1;
@@ -401,11 +402,6 @@ export class Game {
 
   takeTotal() { let n = 0; for (const v of this.take.values()) n += v; return n; }
 
-  /** Knopf-Text im Schrank: 'Seifen nehmen · 3 Stücke'. */
-  takeLabel() {
-    const n = this.takeTotal();
-    return n ? `Seifen nehmen · ${n} ${n === 1 ? 'Stück' : 'Stücke'}` : 'Seifen nehmen';
-  }
 
   /** Geholte Stücke einer Sorte (für Anzeige und spätere Seifenkörbe). */
   takenBars(id) { return this.take.get(id) || 0; }
@@ -888,6 +884,7 @@ export class Game {
 
   /** Nur für Tests/Probes: n fertige Seifen (verschiedene Farben) an den laufenden Auftrag hängen, Küche wartet. */
   debugFill(n) {
+    if (!isDebug()) return false;
     if (this.state === 'choose') this.acceptOrder(this.notes.orders.findIndex(Boolean));
     if (!this.order) return false;
     this.knife.visible = false;
@@ -1098,6 +1095,7 @@ export class Game {
     this.knife.visible = false;
     if (this.block) { this.block.mesh.visible = false; this.block.slice = -1; }
     this.bowl.visible = false; this.bowlShadow.visible = false;
+    if (this.loose && this.loose.clear) this.loose.clear();
     this.stSoaps.forEach((f) => { f.inBox = false; if (f.ry == null) f.ry = 0; });
     this.layoutFinished(false);
     sndThump(0.45); haptic(8);
@@ -1156,6 +1154,7 @@ export class Game {
     this.pkgSlot = i;
     pk.useSize(i, this.stN || 1);
     pk.setActive(i); pk.onShelf[i] = 0;
+    if (pk.setFrontOpen) pk.setFrontOpen(i, true);
     pk.setBody(i, P, 0, 1);
     this.pkgShadow(i, P.x, P.z);
     this.setLidOpen(this.lidK ?? 0);
@@ -1164,6 +1163,7 @@ export class Game {
   /** Deckel: k = 1 zu (liegt auf), 0 = offen (weg, unsichtbar). Deckel-Deko hängt am Deckel. */
   setLidOpen(k) {
     this.lidK = k;
+    if (this.pkgSlot >= 0 && this.packages.setFrontOpen) this.packages.setFrontOpen(this.pkgSlot, k < 0.82);
     const P = TABLE_SPOT.pkg;
     _a.copy(P); _a.y += this.packages.lidY + (1 - k) * 0.7;
     this.packages.setLid(this.pkgSlot, _a, (1 - k) * 0.5, 0, 0, Math.max(1e-4, k));
@@ -1175,7 +1175,7 @@ export class Game {
     if (from === to) { then && then(); return; }
     this.stBusy = true;
     const bounce = to === 1
-      ? (t) => (t < 0.72 ? (t / 0.72) * 1.12 : 1.12 + (1 - 1.12) * (1 - (1 - (t - 0.72) / 0.28) ** 2))
+      ? (t) => (t < 0.7 ? (t / 0.7) * 1.18 : 1.18 + (1 - 1.18) * (1 - (1 - (t - 0.7) / 0.3) ** 2))
       : undefined;
     this.play(to === 1 ? 0.52 : 0.45, (e) => this.setLidOpen(from + (to - from) * e), () => {
       this.stBusy = false;
@@ -1816,6 +1816,7 @@ export class Game {
       {
         const total = earned + this.pending + (rated.tip || 0);
         this.lastEarned = total; this.pending = 0;
+        const prevCoins = this.coins;
         this.coins += total; save.coins = this.coins;
         save.done = save.done + 1;
         if (fs.length) save.addRating(avg);
@@ -1827,12 +1828,12 @@ export class Game {
           rows: [...rated.rows, { label: 'Lohn', value: `+${total} 🪙` }],
         });
         this.soapStars = [];
-        this.ui.setCoins(this.coins, true);
+        this.ui.setCoins(prevCoins);
         sndCoins(); haptic(20);
         {
           const W = window.innerWidth, H = window.innerHeight;
           _t.copy(TABLE_SPOT.pkg).project(this.camera);
-          fx.coinFly((_t.x + 1) / 2 * W, (1 - _t.y) / 2 * H, Math.min(8, 3 + (total / 25 | 0)));
+          fx.coinFly((_t.x + 1) / 2 * W, (1 - _t.y) / 2 * H, Math.min(8, 3 + (total / 25 | 0)), () => this.ui.setCoins(this.coins, true));
         }
         if (!fs.length) this.ui.popup(fs.length > 1 ? `+${total} 🪙 für ${fs.length} Seifen` : db > 0 ? `+${total} 🪙 (Deko +${db})` : `+${total} 🪙`);
         const gifts = giftShapes(save.done);
@@ -1899,8 +1900,9 @@ export class Game {
     );
   }
 
-  /** Test-Hook: Versand-Abschluss (XP, Bewertung, Stufenfeier) ohnes ganze Packen. */
+  /** Test-Hook: Versand-Abschluss (XP, Bewertung, Stufenfeier) ohne ganzes Packen. */
   debugFinishOrder({ stars = 5, pay = 70, soaps = 1 } = {}) {
+    if (!isDebug()) return null;
     const avg = Math.max(1, Math.min(5, +stars || 5));
     this.coins += pay; save.coins = this.coins;
     save.done = save.done + 1;

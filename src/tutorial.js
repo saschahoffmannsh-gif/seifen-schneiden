@@ -4,6 +4,7 @@ import { avatarStyle } from './avatars.js';
 import { save } from './save.js';
 import { makeOrder } from './orders.js';
 import { sndPop, sndPaper, sndOpen, sndStar, haptic } from './audio.js';
+import { isDebug } from './debug.js';
 
 const GUIDE = 'Lina';
 const $ = (id) => document.getElementById(id);
@@ -331,9 +332,15 @@ function place() {
     spot.style.top = top + 'px';
     spot.style.width = w + 'px';
     spot.style.height = h + 'px';
-    let hx = left + w * 0.62, hy = top + h * 0.68;
-    hx = Math.max(4, Math.min(vw - HS - 4, hx));
-    hy = Math.max(topSafe, Math.min(vh - botSafe - HS, hy));
+    // Finger (oben links in der Hand-Grafik) auf die untere rechte Ecke zeigen,
+    // damit die Handfläche nicht auf dem Knopftext liegt.
+    const buttonLike = !!(step.action || step.shape || (step.sel && /btn|st-tile|st-step|\.tile|pkg-card|button/.test(step.sel)));
+    let hx, hy;
+    if (buttonLike) { hx = left + w * 0.78; hy = top + h + 10; }
+    else { hx = left + w * 0.62; hy = top + h * 0.68; }
+    // Hand darf unten/rechts etwas über den Rand ragen, damit der Finger neben dem Label sitzt
+    hx = Math.max(4, Math.min(vw - HS * 0.4, hx));
+    hy = Math.max(topSafe, Math.min(vh - HS * 0.35, hy));
     hand.classList.add('on');
     hand.style.left = hx + 'px';
     hand.style.top = hy + 'px';
@@ -353,9 +360,14 @@ function place() {
     const sw = skip.offsetWidth || 180, sh = skip.offsetHeight || 32;
     const logoBox = asBox(document.querySelector('#start.open .logo'));
     const belowLogo = logoBox ? Math.min(logoBox.bottom + 8, vh * 0.42) : topSafe + 52;
+    const title = asBox(document.querySelector('.shelf-title')) || asBox(document.querySelector('#shelf-view h2'));
+    const belowTitle = title ? title.bottom + 12 : topSafe + 56;
     skip._cands = onHome
       ? [{ left: 12, top: belowLogo }, { left: 12, top: topSafe + 4 }, { left: vw - 12 - sw, top: belowLogo }]
-      : [{ left: vw - 12 - sw, top: topSafe + 4 }, { left: 12, top: topSafe + 4 }, { left: vw - 12 - sw, top: topSafe + 52 }];
+      : (title
+        ? [{ left: vw - 12 - sw, top: belowTitle }, { left: 12, top: belowTitle }, { left: vw - 12 - sw, top: belowTitle + 8 }]
+        : [{ left: vw - 12 - sw, top: topSafe + 4 }, { left: 12, top: topSafe + 4 }, { left: vw - 12 - sw, top: topSafe + 52 }]);
+    skip._title = title;
     skip._wh = { sw, sh };
     skip.style.left = skip._cands[0].left + 'px';
     skip.style.right = 'auto';
@@ -364,7 +376,7 @@ function place() {
 
   const obstacles = [];
   if (r) obstacles.push(r);
-  for (const sel of ['#actions', '#order', '#hud', '#dock', '#menu-btn', '#station', '#pkg-picker', '#quality']) {
+  for (const sel of ['#actions', '#order', '#hud', '#dock', '#menu-btn', '#station', '#pkg-picker', '#quality', '#home-rating', '#home-bar', '.shelf-title', '.ord-title']) {
     document.querySelectorAll(sel).forEach((el) => {
       const b = asBox(el);
       if (!b) return;
@@ -382,10 +394,13 @@ function place() {
     cands.push({ top: r.top + r.height / 2 - bh / 2, left: r.right + 12 });
     cands.push({ top: r.top + r.height / 2 - bh / 2, left: r.left - bw - 12 });
   }
+  const bars = asBox($('home-bar')) || asBox($('home-rating'));
+  if (bars) cands.push({ top: bars.bottom + 16, left: (vw - bw) / 2 });
   cands.push({ top: topSafe + 64, left: (vw - bw) / 2 });
   cands.push({ top: Math.max(topSafe + 48, vh * 0.2), left: (vw - bw) / 2 });
   cands.push({ top: Math.max(topSafe + 48, vh * 0.36), left: 16 });
   cands.push({ top: Math.max(topSafe + 48, vh * 0.36), left: vw - bw - 16 });
+  cands.push({ top: vh - botSafe - bh - 16, left: (vw - bw) / 2 });
 
   let best = null, bestS = -1e9;
   for (const c of cands) {
@@ -424,6 +439,9 @@ function place() {
       if (header && overlaps(box, header)) s -= 70;
       const back = asBox($('shelf-back') || $('ord-back'));
       if (back && overlaps(box, back)) s -= 90;
+      const title = skip._title;
+      if (title && overlaps(box, title)) s -= 400;
+      if (title && box.top < title.bottom + 10 && box.bottom > title.top - 4 && box.left < title.right && box.right > title.left) s -= 80;
       const menu = asBox($('menu-btn'));
       const startOpen = !!($('start') && $('start').classList.contains('open') && !$('start').classList.contains('gone'));
       if (menu && !startOpen && overlaps(box, menu)) s -= 90;
@@ -432,6 +450,9 @@ function place() {
     skip.style.left = pick.left + 'px';
     skip.style.top = pick.top + 'px';
     skip.style.right = 'auto';
+    // Hart: nie in den Regal-Titel schieben (kurze 360er Schirme)
+    const shelfTitle = skip._title;
+    if (shelfTitle && pick.top < shelfTitle.bottom + 8) skip.style.top = (shelfTitle.bottom + 10) + 'px';
   }
 }
 
@@ -600,10 +621,28 @@ export function initTutorial() {
   return api;
 }
 
+function debugShow(id) {
+  if (!isDebug()) return false;
+  if (!BY_ID[id]) return false;
+  if (!active) {
+    active = true;
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('click', onPointer, true);
+    window.addEventListener('resize', place);
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(loop);
+  }
+  introDone = true;
+  goto(id, { silent: true });
+  place();
+  return true;
+}
+
 const api = {
   init: initTutorial,
   start, skip, replay() { start({ replay: true }); },
   complete, sync, onHome,
+  debugShow,
   get active() { return active; },
   get step() { return stepId; },
   get steps() { return STEPS.map((s) => s.id); },

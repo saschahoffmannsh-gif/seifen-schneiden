@@ -73,3 +73,18 @@ Neue Spielstände und ein Neustart ohne erledigte Aufträge starten nach dem Ein
 Lina (Kunden-Avatar im gleichen Stil) führt mit kurzen Sprechblasen, einem pulsierenden Zeiger und einem abgedunkelten Spotlight. Nur die markierte Aktion gilt; **Tutorial überspringen** bleibt immer erreichbar. Driftet der Zustand, springt die Führung zum passenden Schritt zurück. Die Kundengeduld steht während der Führung still. Blasen-Plopp und Schritt-Abschluss nutzen die SS-26-Klänge.
 
 Schritte: Willkommen → Bestellungen → Auftrag annehmen → Seifenregal → Vanille → Erdbeere → Seife im Wandregal → Balken/Perfekt erklären → Vanille schneiden → Erdbeere tippen → Erdbeere schneiden → Schmelzen → Warten → Aus der Form → Klassische Form → Note → Fertig → Zum Menü → Verpacken → Schachtel → Schachtel wählen → Seife ins Päckchen → Deckel → optionale Schleife (+½ Stern) → Wegwischen → Bewertungs-Aufschlüsselung und Münzen/XP.
+
+
+## SS-29 – Release-Feinschliff
+
+Gestapelte Schachtel (2 Seifen): vorn nur eine niedrige Lippe, solange der Deckel ab ist, damit die erste Seife sichtbar bleibt. Die volle Vorderwand sitzt erst wieder, wenn die Schachtel zu ist.
+
+Auf 360 px Breite bleiben die Beschriftungen der Pack-Leiste sichtbar (nur kleiner), die Münzen rücken nach links und verdecken die rechte Küchenseife nicht mehr, und der Tutorial-Skip hat Abstand zum Titel „Seifenregal“.
+
+Die Zeigerhand sitzt an der unteren rechten Ecke von Knöpfen, nicht auf dem Label. Die Willkommensblase weicht der Bewertungs- und XP-Leiste aus.
+
+Mischungsbalken: Grün nur, wenn alle Rezept-Zeilen im weichen Band *und* die Füllung im engen Band liegen. Die Kundenlaune ist größer, mit klarem Gesicht (froh / okay / traurig) und einem leichten Puls bei niedriger Laune. Halbe Sterne in der Endbewertung (4,5 = vier volle und ein halber).
+
+Münzen fliegen erst zur Theke und zählen dann hoch. Abflug-Wisch und Deckel-Feder sind etwas kräftiger.
+
+Test-Hooks (`debugFill`, `__makeOrder`, `tapKey` u. a.) nur noch im Dev-Server oder mit `?debug=1`. Unbenutztes `src/homeShelf.js` und der tote Vollbild-Schrank (Markup/CSS/UI) sind entfernt. Three.js liegt in einem eigenen Build-Chunk.

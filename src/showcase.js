@@ -10,7 +10,7 @@ const PITCH_MIN = -0.35, PITCH_MAX = 0.85, PITCH_REST = 0.32;
 
 function starTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.15, 'rgba(255,250,235,0.85)'); rg.addColorStop(0.5, 'rgba(255,240,210,0.12)'); rg.addColorStop(1, 'rgba(255,240,210,0)');
   g.fillStyle = rg; g.fillRect(0, 0, 64, 64);

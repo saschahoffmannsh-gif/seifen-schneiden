@@ -59,7 +59,7 @@ function buildStationDeco(scene) {
   spool(cx1 - 0.1, '#e0475c', -0.1); spool(cx1, '#58b878', -0.05); spool(cx1 + 0.1, '#7fb6e6', 0);
   // Geschenkpapierrollen (stehend), Muster per Canvas
   const paper = (bg, dots, kind) => {
-    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d', { willReadFrequently: true });
     x.fillStyle = bg; x.fillRect(0, 0, 128, 256);
     for (let i = 0; i < 60; i++) {
       const px = (i * 37) % 128, py = (i * 53) % 256; x.fillStyle = dots[i % dots.length];
@@ -182,7 +182,7 @@ export class ShelfSoaps {
 
   /** Tafel-Schilder neu malen (nur bei Änderung von Sorte/Anzahl). */
   drawLabels() { if (!this.rack || !this.rack.cv) return;
-    const { cv, tex } = this.rack, g = cv.getContext('2d');
+    const { cv, tex } = this.rack, g = cv.getContext('2d', { willReadFrequently: true });
     const bySlot = new Array(NC).fill(-1);
     for (let i = 0; i < this.soaps.length; i++) bySlot[this.comp(i)] = i;
     for (let c = 0; c < NC; c++) {

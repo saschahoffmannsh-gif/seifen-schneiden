@@ -11,7 +11,7 @@ export function rng(seed = 1) {
 function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  return [c, c.getContext('2d')];
+  return [c, c.getContext('2d', { willReadFrequently: true })];
 }
 
 function toTex(c, { repeat = [1, 1], srgb = true, aniso = 1 } = {}) {

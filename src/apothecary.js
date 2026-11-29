@@ -3,6 +3,7 @@
 import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
 import { isSortUnlocked, sortPrice, sortLevel } from './progress.js';
 import { sndDrawer, sndWood, sndBuzz, haptic } from './audio.js';
+import { isDebug } from './debug.js';
 import cabinetUrl from './assets/shelf/cabinet-12col.webp';
 import cabinetMeta from './assets/shelf/cabinet-12col.json';
 
@@ -80,7 +81,7 @@ function drawStar(ctx, x, y, r, a, rot) {
 }
 
 export function mountApothecary(canvas, getItems, hooks = {}) {
-  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true , willReadFrequently: true });
   const labelsEl = document.getElementById('shelf-labels');
   const msg = document.getElementById('shelf-msg');
 
@@ -528,6 +529,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       return this.screenOf(key);
     },
     tapKey(key) {
+      if (!isDebug()) return false;
       const s = this.screenOf(key);
       if (!s) return false;
       onTap(s.x, s.y);

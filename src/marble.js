@@ -26,7 +26,7 @@ function makeNoise(seed) {
 export function makeMarbleTexture(parts, size = 256, fx = {}) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
-  const ctx = cv.getContext('2d');
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
   const img = ctx.createImageData(size, size);
   const noise = makeNoise((Math.random() * 1e9) | 1);
   const fbm = (x, y) => noise(x, y) * 0.5 + noise(x * 2, y * 2) * 0.25 + noise(x * 4, y * 4) * 0.125 + noise(x * 8, y * 8) * 0.0625;

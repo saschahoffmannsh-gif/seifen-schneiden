@@ -57,7 +57,7 @@ export function createScene(canvas) {
   // Fake-Schatten: weicher Kreis aus einer Canvas-Textur (einmalig erzeugt)
   const sc = document.createElement('canvas');
   sc.width = sc.height = 128;
-  const g = sc.getContext('2d');
+  const g = sc.getContext('2d', { willReadFrequently: true });
   const grad = g.createRadialGradient(64, 64, 10, 64, 64, 64);
   grad.addColorStop(0, 'rgba(50,25,10,0.6)');
   grad.addColorStop(0.55, 'rgba(50,25,10,0.32)');

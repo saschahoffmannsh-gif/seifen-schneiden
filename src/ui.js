@@ -20,10 +20,13 @@ const $ = (id) => document.getElementById(id);
 
 
 /** Kleine Herz-Leiste (Kundenlaune). Wird auf dem Küchenzettel, der Theke und der Bestellkarte genutzt. */
+const FACE = { high: 'happy', mid: 'ok', low: 'sad' };
+
 export function moodHtml(info) {
   if (!info) return '';
   const p = Math.max(0, Math.min(100, Math.round((info.frac || 0) * 100)));
-  return `<span class="mood ${info.cls || ''}" title="Laune ${p} %" aria-label="Kundenlaune ${p} Prozent"><i class="mood-h" style="--p:${p}%"></i><b class="mood-bar"><i style="width:${p}%"></i></b></span>`;
+  const face = FACE[info.cls] || 'happy';
+  return `<span class="mood ${info.cls || ''}" title="Laune ${p} %" aria-label="Kundenlaune ${p} Prozent"><i class="mood-h" style="--p:${p}%"></i><i class="mood-face" data-face="${face}" aria-hidden="true"></i><b class="mood-bar"><i style="width:${p}%"></i></b></span>`;
 }
 
 function paintMood(node, info) {
@@ -34,8 +37,20 @@ function paintMood(node, info) {
   node.setAttribute('aria-label', `Kundenlaune ${p} Prozent`);
   const h = node.querySelector('.mood-h');
   if (h) h.style.setProperty('--p', p + '%');
+  const face = node.querySelector('.mood-face');
+  if (face) face.setAttribute('data-face', FACE[info.cls] || 'happy');
   const b = node.querySelector('.mood-bar > i');
   if (b) b.style.width = p + '%';
+}
+
+/** Bewertungssterne: 4,5 = vier volle und ein halber. */
+function starRow(avg, count = 5) {
+  const v = Math.max(0, Math.min(count, +avg || 0));
+  return Array.from({ length: count }, (_, k) => {
+    const frac = Math.max(0, Math.min(1, v - k));
+    const cls = frac >= 0.75 ? 'on' : frac >= 0.25 ? 'half' : 'off';
+    return `<span class="qs ${cls}" style="--d:${(0.3 + k * 0.2).toFixed(2)}s"><span class="qs-off">${ICON.star}</span><span class="qs-clip"><span class="qs-fill">${ICON.star}</span></span></span>`;
+  }).join('');
 }
 
 export function createUI() {
@@ -45,7 +60,7 @@ export function createUI() {
     cutBox: $('cut-progress'), cutLabel: $('cut-label'), cutBar: $('cut-bar'), actions: $('actions'), popups: $('popups'), fps: $('fps'),
   };
 
-  let covered = false, coverTimer = 0;   // Vollbild-Schrank verdeckt die Szene -> nicht rendern
+  let covered = false;
   const WORDS = ['Wunderbar', 'Herrlich', 'Sehr fein', 'Wie Butter', 'Schön gleichmäßig', 'Perfekt', 'So entspannend'];
 
   // Hinweis-Zeile folgt dem Zettel auch bei Höhenänderungen durch reine CSS-Zustände
@@ -76,17 +91,23 @@ export function createUI() {
       const key = order.id + '|' + order.mix.map((m) => Math.round(pcts ? pcts[m.soap.id] || 0 : 0) + (stockOf ? '/' + stockOf(m.soap.id) : '')).join(',') + '|' + Math.round(fill) + '|' + adds.map((a) => a.id).join(',') + '|' + (takenOf ? order.mix.map((m) => takenOf(m.soap.id)).join(',') : '') + '|' + (opts.perfect ? 'P' : '') + '|' + Math.round(soft * 10);
       if (key === this._mixKey) return;
       this._mixKey = key;
+      const band = (val, target, allow) => Math.abs(val - target) <= allow;
+      const fillVal = fill || 0;
+      // Grün nur, wenn alle Rezept-Zeilen im weichen Band und die Füllung im engen Band liegen
+      // (110 % Füllung auf Stufe 1 bleibt damit nicht mehr grün).
+      const allOk = order.mix.every((m) => band(pcts ? pcts[m.soap.id] || 0 : 0, m.pct, soft)) && band(fillVal, 100, tight);
+      const allPerfect = opts.perfect || (allOk && order.mix.every((m) => band(pcts ? pcts[m.soap.id] || 0 : 0, m.pct, tight)) && band(fillVal, 100, tight));
       const row = (label, col, val, target, scale, cls = '') => {
         const w = Math.min(100, val / scale * 100), t = target / scale * 100;
         const d = Math.abs(val - target);
-        const near = d <= tight ? ' ok perfect' : d <= soft ? ' ok' : val > target + soft ? ' over' : '';
+        const near = !allOk ? (val > target + soft ? ' over' : '') : (allPerfect && d <= tight ? ' ok perfect' : ' ok');
         return `<div class="mx${cls}${near}"><span class="mx-n"><i class="sw" style="background:${col}"></i>${label}</span><span class="mx-bar"><i style="width:${w}%;background:${col}"></i><b style="left:${t}%"></b></span>`
           + `<span class="mx-v">${Math.round(val)}<small>/${target} %</small></span></div>`;
       };
       // mehr als ein Stück aus dem Schrank geholt: '×2' hinter dem Namen
       const tk = (m) => { const n = takenOf ? takenOf(m.soap.id) : 0; return n > 1 ? ` <em class="mx-x">×${n}</em>` : ''; };
       let h = order.mix.map((m) => row(rich(m.soap.name) + tk(m), soapCss(m.soap), pcts ? pcts[m.soap.id] || 0 : 0, m.pct, 100)).join('');
-      h += row('Füllung', '#c9a27a', fill, 100, 125, ' total');
+      h += row('Füllung', '#c9a27a', fillVal, 100, 125, ' total');
       if (adds.length || order.additive) {
         const need = order.additive;
         h += `<div class="mx-add">${ICON.drop}${need ? rich((adds.includes(need) ? '✔ ' : '') + need.name + (adds.includes(need) ? '' : ' gewünscht')) : ''}${rich(adds.filter((a) => a !== need).map((a) => (need ? ' · ' : '') + a.name).join(need ? '' : ' · '))}</div>`;
@@ -271,146 +292,8 @@ export function createUI() {
       btn.onclick = () => { if (!canAccept) return; close(); onAccept(); };
       root.classList.add('open');
     },
-    sceneCovered() { return covered; },
-    refreshCabinet() { if (this._cabRefresh) this._cabRefresh(); },
+    sceneCovered() { return false; },
     noteOpen() { return $('note-view').classList.contains('open'); },
-    /**
-     * Schrank-Gitter vermessen: 3 Spalten sichtbar (große Fächer), Reihen nach Höhe (3–6),
-     * alphabetisch spaltenweise; nur wenn selbst 3 Reihen nicht passen, scrollt es auch senkrecht.
-     */
-    layoutCabinet() {
-      const grid = $('cab-grid');
-      if (!grid._wired) {
-        grid._wired = true;
-        grid.addEventListener('scroll', () => this.cabScrolled(), { passive: true });
-        const page = (dir) => grid.scrollBy({ left: dir * (grid.clientWidth - 32), behavior: 'smooth' });
-        document.querySelector('.cab-more.right').addEventListener('click', () => page(1));
-        document.querySelector('.cab-more.left').addEventListener('click', () => page(-1));
-        addEventListener('resize', () => { if ($('cabinet').classList.contains('show')) { this.layoutCabinet(); this.cabScrolled(); } });
-      }
-      const gap = innerWidth < 380 ? 8 : 10, pad = 16;
-      const W = grid.clientWidth - 2 * pad, H = grid.clientHeight - 6 - 14;
-      // 3 große Fächer nebeneinander; so viele Reihen, wie in der Höhe gut passen (3–6)
-      const dw = Math.floor((W - 2 * gap) / 3);
-      let rows = Math.max(3, Math.min(6, Math.floor((H + gap) / (dw * 0.86 + gap))));
-      let dh = Math.floor((H - (rows - 1) * gap) / rows);
-      dh = Math.min(dh, Math.round(dw * 1.2));
-      let v = false;
-      if (dh < dw * 0.7) { dh = Math.round(dw * 0.8); v = true; }   // sehr flaches Fenster: dann auch senkrecht scrollen
-      grid.style.setProperty('--dw', dw + 'px'); grid.style.setProperty('--dh', dh + 'px');
-      grid.style.setProperty('--rows', rows); grid.style.setProperty('--cg', gap + 'px');
-      grid.classList.toggle('vscroll', v);
-      grid._cols = Math.ceil(grid.scrollWidth / (dw + gap));
-    },
-    /** Rand-Hinweise und Seitenpunkte nach dem Scrollen. */
-    cabScrolled() {
-      const grid = $('cab-grid'), max = grid.scrollWidth - grid.clientWidth;
-      document.querySelector('.cab-more.right').classList.toggle('show', grid.scrollLeft < max - 6);
-      document.querySelector('.cab-more.left').classList.toggle('show', grid.scrollLeft > 6);
-      const pages = Math.max(1, Math.round(grid.scrollWidth / Math.max(1, grid.clientWidth - 16)));
-      const dots = $('cab-pages');
-      if (dots.childElementCount !== pages) dots.innerHTML = '<i></i>'.repeat(pages);
-      const cur = max > 0 ? Math.round(grid.scrollLeft / max * (pages - 1)) : 0;
-      [...dots.children].forEach((d, k) => d.classList.toggle('on', k === cur));
-    },
-    /**
-     * Seifenschrank im Vollbild. layout: Schubladen (cabinet.js). marked(d): Schublade schon gewählt?
-     * pick(d) -> Fehlertext (String) oder { find, done }: Schublade fährt raus und bleibt markiert;
-     * done = Funktion -> alles gefunden, Schrank geht zu, danach done().
-     */
-    openCabinet(layout, findText, marked, pick, onClose, drawerStock, opt = {}) {
-      const root = $('cabinet'), grid = $('cab-grid'), msg = $('cab-msg');
-      if (!grid.childElementCount) {
-        for (const d of layout) {
-          const b = document.createElement('button');
-          b.className = 'drawer ' + d.kind;
-          const col = d.kind === 'soap' ? soapCss(d.soap) : d.kind === 'locked' ? d.color : 'transparent';
-          const name = d.kind === 'soap' ? d.soap.name : d.kind === 'locked' ? d.name : 'leer';
-          const look = d.kind === 'soap' ? `url(${soapThumb(d.soap)})` : col;   // Seifen-Look (Muster/Motiv) als Bildchen
-          b.innerHTML = `<span class="soap-pop" style="background:${look}"></span><span class="lab"><span class="dot" style="background:${look}"></span><span class="nm${name.length > 9 ? ' long' : ''}">${name}</span>`
-            + '</span><span class="pull"></span>'
-            + (d.kind === 'soap' ? '<span class="cnt" aria-live="polite"><small>×</small><b>0</b></span><span class="cnt-minus" role="button" aria-label="Ein Stück zurücklegen"></span>' : '');
-          b._d = d;
-          grid.appendChild(b);
-        }
-      }
-      this._cabRefresh = () => {
-        if (drawerStock) for (const x of grid.children) if (x._d.kind === 'soap') { const n = drawerStock(x._d); x.querySelector('.stk i').style.width = `${n * 10}%`; x.classList.toggle('bare', n === 0); x.title = `${n} Scheiben`; }
-      };
-      // Zähler am Fach: Badge (Anzahl, grün sobald das Rezept erfüllt ist), Minus nur solange man noch ändern darf
-      const paint = (bump) => {
-        for (const b of grid.children) {
-          if (b._d.kind !== 'soap') continue;
-          b.classList.toggle('out', marked(b._d));
-          const n = opt.count ? opt.count(b._d) || 0 : 0, need = opt.need ? opt.need(b._d) : 0;
-          b.classList.toggle('has-cnt', n > 0);
-          b.classList.toggle('cnt-ok', n > 0 && n >= need);
-          b.classList.toggle('cnt-edit', n > 0 && !!(opt.canEdit && opt.canEdit()));
-          const c = b.querySelector('.cnt');
-          if (n > 0) c.querySelector('b').textContent = n;
-          c.setAttribute('aria-label', `${n} Stück`);
-          if (bump === b) { c.classList.remove('bump', 'dip'); void c.offsetWidth; c.classList.add(bump._dir < 0 ? 'dip' : 'bump'); }
-        }
-        const done = opt.done ? opt.done() : null, btn = $('cab-done');
-        $('cab-foot').classList.toggle('show', !!done);
-        if (done) { btn.disabled = !done.ready; btn.textContent = done.label; btn.classList.toggle('ready', done.ready); }
-      };
-      for (const b of grid.children) {
-        b.classList.remove('shake'); b.classList.toggle('out', marked(b._d));
-        // Vorrat: wie viele Scheiben in dieser Schublade liegen (0..10)
-        if (drawerStock && b._d.kind === 'soap') {
-          const n = drawerStock(b._d);
-          b.querySelector('.stk i').style.width = `${n * 10}%`;
-          b.classList.toggle('bare', n === 0);
-          b.title = `${n} Scheiben`;
-        }
-      }
-      $('cab-find').textContent = findText;
-      paint(null);
-      root.classList.add('show');
-      this.layoutCabinet();
-      grid.scrollLeft = 0; grid.scrollTop = 0;
-      this.cabScrolled();
-      // erster Treffer der Bestellung: dorthin scrollen, wenn er nicht auf der ersten Seite liegt
-      const first = [...grid.children].find((b) => b._d.kind === 'soap' && opt.focus && opt.focus(b._d));
-      if (first && first.offsetLeft + first.offsetWidth > grid.clientWidth) grid.scrollLeft = Math.max(0, first.offsetLeft - 16);
-      this.cabScrolled();
-      let busy = false;
-      const shut = (then) => {
-        root.classList.remove('open');
-        covered = false; clearTimeout(coverTimer);
-        grid.onclick = null; $('cab-close').onclick = null; $('cab-done').onclick = null;
-        setTimeout(() => { root.classList.remove('show'); then && then(); }, 480);
-      };
-      grid.onclick = (e) => {
-        const b = e.target.closest('.drawer');
-        if (!b || busy) return;
-        // Minus am Zähler: ein Stück zurück in die Schublade
-        if (e.target.closest('.cnt-minus') && b.classList.contains('cnt-edit')) {
-          const r = opt.dec && opt.dec(b._d);
-          if (r) { b._dir = -1; $('cab-find').textContent = r.find; paint(b); }
-          return;
-        }
-        if (b.classList.contains('out') && !opt.count) return;
-        const r = pick(b._d, b);
-        if (r && r.refresh) return;
-        if (typeof r === 'string') {
-          b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
-          msg.textContent = r; msg.classList.add('show');
-          clearTimeout(msg._t); msg._t = setTimeout(() => msg.classList.remove('show'), 1300);
-          return;
-        }
-        b._dir = 1;
-        $('cab-find').textContent = r.find;
-        paint(b);
-        if (r.done) { busy = true; setTimeout(() => shut(r.done), 750); }
-      };
-      $('cab-done').onclick = () => { if (busy || !opt.onDone) return; const d = opt.done && opt.done(); if (!d || !d.ready) return; busy = true; setTimeout(() => shut(opt.onDone), 160); };
-      $('cab-close').onclick = () => { if (!busy) shut(onClose); };
-      msg.classList.remove('show');
-      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('open')));
-      clearTimeout(coverTimer); coverTimer = setTimeout(() => { covered = true; }, 520);
-    },
     /** „Nicht genug Seife“: Erklärung + Nochmal versuchen / anderen Auftrag. */
     showFail(f) {
       const root = $('fail');
@@ -440,9 +323,10 @@ export function createUI() {
     },
     /** SS-18: die einzige Bewertung einer Bestellung, nach dem Verschicken (1–5 Sterne, Durchschnitt der Seifen). */
     showRating(r) {
-      const root = $('quality'), n = Math.max(1, Math.min(5, Math.round(r.avg)));
-      $('q-stars').innerHTML = [0, 1, 2, 3, 4].map((k) => `<span class="qs ${k < n ? 'on' : 'off'}" style="--d:${(0.3 + k * 0.2).toFixed(2)}s">${ICON.star}</span>`).join('');
-      for (let k = 0; k < n; k++) sndStar(k, 0.3 + k * 0.2 + 0.2);
+      const root = $('quality'), avg = Math.max(1, Math.min(5, +r.avg || 0));
+      const n = Math.round(avg * 2) / 2;
+      $('q-stars').innerHTML = starRow(n, 5);
+      for (let k = 0; k < Math.ceil(n); k++) sndStar(k, 0.3 + k * 0.2 + 0.2);
       setTimeout(() => fx.sparkle($('q-stars'), 16 + n * 3), 350);
       $('q-banner').textContent = n >= 5 ? 'Begeistert!' : n >= 4 ? 'Sehr zufrieden' : n >= 3 ? 'Zufrieden' : 'Naja …';
       $('q-title').textContent = `${r.customer || 'Kundschaft'} bewertet: ${(Math.round(r.avg * 2) / 2).toLocaleString('de-DE')} von 5`;

@@ -105,14 +105,14 @@ export function drawShapeIcon(g, id, cx, cy, px, fill = '#c9a27a', line = 'rgba(
 }
 export function shapeIconURL(id, px = 120) {
   const c = document.createElement('canvas'); c.width = c.height = px;
-  drawShapeIcon(c.getContext('2d'), id, px / 2, px / 2, px * 0.92, '#e6cfb3');
+  drawShapeIcon(c.getContext('2d', { willReadFrequently: true }), id, px / 2, px / 2, px * 0.92, '#e6cfb3');
   return c.toDataURL();
 }
 
 /** Prägung oben (Höhenkarte, hell = erhaben): eingetiefte Rinne nahe dem Rand + Motiv in der Mitte. */
 function embossTexture(id) {
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
   g.filter = 'blur(3px)';
   // Rinne (eingetieft)

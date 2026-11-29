@@ -96,15 +96,15 @@ export const fx = {
   whoosh(dir = 1) {
     if (reduce()) return;
     const root = ensureLayer();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 9; i++) {
       const s = document.createElement('i');
       s.className = 'fx-streak';
-      const y = 30 + Math.random() * 50;
+      const y = 22 + Math.random() * 56;
       s.style.top = y + 'vh';
       s.style.setProperty('--dir', dir >= 0 ? '1' : '-1');
-      s.style.setProperty('--d', (i * 0.04).toFixed(2) + 's');
-      s.style.width = 18 + Math.random() * 28 + 'vw';
-      s.style.opacity = String(0.35 + Math.random() * 0.4);
+      s.style.setProperty('--d', (i * 0.035).toFixed(2) + 's');
+      s.style.width = 22 + Math.random() * 32 + 'vw';
+      s.style.opacity = String(0.45 + Math.random() * 0.4);
       root.appendChild(s);
       setTimeout(() => s.remove(), 700);
     }

@@ -25,6 +25,7 @@ import { unlockAudio, sndTick, sndPop } from './audio.js';
 import { sound } from './sound.js';
 import { fx } from './fx.js';
 import { tutorial, initTutorial } from './tutorial.js';
+import { installDebug } from './debug.js';
 import { PHYS } from './config.js';
 import { createBlockMaterial, createLooseMaterial } from './soapMaterial.js';
 
@@ -68,14 +69,7 @@ function layoutUI() {
 }
 layoutUI();
 window.addEventListener('resize', layoutUI);
-window.__game = game; // für Tests/Debugging
-window.__sound = sound;
-window.__fx = fx;
-window.__audio = { unlockAudio };
-window.__barsNeeded = barsNeeded;   // Tests: Stücke je Sorte für einen Auftrag
-window.__makeOrder = makeOrder;   // Tests: Auftrag mit keys/mix/sorts (auch neue Sorten) und fester Seifenzahl
-window.__progress = progress;
-window.__challenge = challenge;
+window.__game = game; // Tutorial und Menü (auch in Produktion)
 window.__menu = createMenu({
   getCoins: () => game.coins,
   // Bestellungen-Ansicht: echte Aufträge vom Brett; annehmen wie über den Zettel
@@ -105,8 +99,17 @@ window.__menu = createMenu({
 game.onRoomDone = () => window.__menu.show();
 window.__tutorial = tutorial;
 initTutorial();
-window.__decoItems = DECO_ITEMS;
-window.__additives = ADDITIVES;
+installDebug({
+  __sound: sound,
+  __fx: fx,
+  __audio: { unlockAudio },
+  __barsNeeded: barsNeeded,
+  __makeOrder: makeOrder,
+  __progress: progress,
+  __challenge: challenge,
+  __decoItems: DECO_ITEMS,
+  __additives: ADDITIVES,
+});
 
 // FPS-Anzeige mit ?fps=1
 const showFps = new URLSearchParams(location.search).get('fps') === '1';

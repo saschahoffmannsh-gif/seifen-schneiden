@@ -25,7 +25,7 @@ export class OrderNotes {
   constructor(scene) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = TW * NOTE_COUNT; this.canvas.height = TH;
-    this.g = this.canvas.getContext('2d');
+    this.g = this.canvas.getContext('2d', { willReadFrequently: true });
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;

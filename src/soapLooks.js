@@ -230,7 +230,7 @@ export const ATLAS_COLS = 10, ATLAS_ROWS = 6, TILE_W = 60, TILE_H = 96;
 export function makeFaceAtlas(inset) {   // inset in Würfeln des Spiel-Rasters
   const c = document.createElement('canvas');
   c.width = ATLAS_COLS * TILE_W; c.height = ATLAS_ROWS * TILE_H;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   for (const s of SOAP_BY_ID) {
     const col = s.id % ATLAS_COLS, row = Math.floor(s.id / ATLAS_COLS);
     drawFace(g, s, col * TILE_W, row * TILE_H, TILE_W, TILE_H, inset * SX, NX - inset * SX, inset * SY, NY - inset * SY);
@@ -243,7 +243,7 @@ const thumbs = new Map();
 export function soapThumb(soap) {
   if (!thumbs.has(soap.id)) {
     const c = document.createElement('canvas'); c.width = 45; c.height = 72;
-    drawFace(c.getContext('2d'), soap, 0, 0, 45, 72);
+    drawFace(c.getContext('2d', { willReadFrequently: true }), soap, 0, 0, 45, 72);
     thumbs.set(soap.id, c.toDataURL());
   }
   return thumbs.get(soap.id);
@@ -252,6 +252,6 @@ export function soapThumb(soap) {
 /** Look einer Sorte als Canvas (Ausschnitt im Würfelraster), z. B. für den Startbildschirm. */
 export function lookCanvas(soap, w, h, x0 = 0, x1 = NX, y0 = 0, y1 = NY) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  drawFace(c.getContext('2d'), soap, 0, 0, w, h, x0, x1, y0, y1);
+  drawFace(c.getContext('2d', { willReadFrequently: true }), soap, 0, 0, w, h, x0, x1, y0, y1);
   return c;
 }

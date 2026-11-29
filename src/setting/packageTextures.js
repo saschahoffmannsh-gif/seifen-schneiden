@@ -312,7 +312,7 @@ export function makePackageAtlas(types) {
   const S = TILE, n = list.length, rows = Math.ceil(n / ATLAS_COLS) * 2;
   const c = document.createElement('canvas'); c.width = S * ATLAS_COLS; c.height = S * rows;
   const m = document.createElement('canvas'); m.width = c.width / 2; m.height = c.height / 2;   // Maske in halber Auflösung reicht
-  const g = c.getContext('2d'), mg = m.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }), mg = m.getContext('2d', { willReadFrequently: true });
   const draw = () => {
     g.clearRect(0, 0, c.width, c.height);
     mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#000'; mg.fillRect(0, 0, m.width, m.height); mg.setTransform(0.5, 0, 0, 0.5, 0, 0);
@@ -369,7 +369,7 @@ function grade(g, x, y, w, h, k = 0.8) {
 export function makePackageTexture(id, lid) {
   const S = TILE;
   const c = document.createElement('canvas'); c.width = c.height = S;
-  DESIGNS[id](c.getContext('2d'), 0, 0, S, lid, null);
+  DESIGNS[id](c.getContext('2d', { willReadFrequently: true }), 0, 0, S, lid, null);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
