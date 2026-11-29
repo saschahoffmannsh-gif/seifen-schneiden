@@ -1,6 +1,7 @@
 // Gemaltes Seifenregal (SS-20): 2D-Panorama, Schrank fest in der Welt,
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
-import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
+import { SOAP_LIST, SHELF_SOAP_LIST, SHELF_SOAP_BY_ID } from './soaps.js';
+import { ICON, rich } from './icons.js';
 import { isSortUnlocked, sortPrice, sortLevel } from './progress.js';
 import { sndDrawer, sndWood, sndBuzz, haptic } from './audio.js';
 import { isDebug } from './debug.js';
@@ -108,7 +109,10 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     const box = canvas.getBoundingClientRect();
     const head = document.querySelector('#start.shelf .shelf-head') || document.querySelector('.shelf-head');
     const hint = document.getElementById('shelf-hint');
-    const topHUD = head ? Math.max(0, head.getBoundingClientRect().bottom - box.top) + 4 : 80;
+    const need = document.getElementById('shelf-need');
+    const headBot = head ? Math.max(0, head.getBoundingClientRect().bottom - box.top) : 0;
+    const needBot = need && !need.hidden ? Math.max(0, need.getBoundingClientRect().bottom - box.top) : 0;
+    const topHUD = Math.max(headBot, needBot) + 4 || 80;
     const hintTop = hint ? hint.getBoundingClientRect().top - box.top : viewH - 56;
     const botHUD = Math.max(0, viewH - hintTop) + 4;
     const bandH = Math.max(140, viewH - topHUD - botHUD);
@@ -218,12 +222,41 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
     }
   }
 
+  function soapCss(s) {
+    if (s && s.swatch) return s.swatch;
+    const b = s && s.base;
+    if (Array.isArray(b)) return `rgb(${b.map((c) => Math.round(c <= 1 ? c * 255 : c)).join(',')})`;
+    if (typeof b === 'string') return b;
+    return '#d9c6b0';
+  }
+
+  function renderNeed() {
+    const el = document.getElementById('shelf-need');
+    if (!el) return;
+    if (!pick) { el.hidden = true; el.innerHTML = ''; return; }
+    const ids = [...pick.need];
+    const soaps = ids.map((id) => {
+      const fromPlaced = placed.find((p) => p.soap.id === id);
+      return (fromPlaced && fromPlaced.soap) || SHELF_SOAP_BY_ID[id] || SOAP_LIST.find((s) => s.id === id);
+    }).filter(Boolean);
+    el.hidden = false;
+    el.innerHTML = '<div class="sn-bar"><span class="sn-lab">Gesucht</span><div class="sn-row">'
+      + soaps.map((s) => {
+        const got = chosen.has(s.id);
+        return `<span class="sn-chip${got ? ' got' : ''}"><i class="sn-sw" style="background:${soapCss(s)}"></i>${rich(s.name)}${got ? ICON.check : ''}</span>`;
+      }).join('')
+      + '</div></div>';
+    el.setAttribute('aria-label', 'Gesucht: ' + soaps.map((s) => s.name + (chosen.has(s.id) ? ' gefunden' : '')).join(', '));
+  }
+
   function updatePickHint(msgText) {
     const sp = hintSpan();
-    if (!sp) return;
-    if (!sp.dataset.base) sp.dataset.base = sp.textContent;
-    if (msgText) { sp.textContent = msgText; return; }
-    sp.textContent = pick ? `Tippe die gesuchten Seifen · ${chosen.size}/${pick.need.size}` : sp.dataset.base;
+    if (sp) {
+      if (!sp.dataset.base) sp.dataset.base = sp.textContent;
+      if (msgText) sp.textContent = msgText;
+      else sp.textContent = pick ? `Tippe die gesuchten Seifen · ${chosen.size}/${pick.need.size}` : sp.dataset.base;
+    }
+    renderNeed();
   }
 
   function cellAt(px, py) {
@@ -481,7 +514,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
   canvas.addEventListener('pointerleave', onUp);
   window.addEventListener('resize', onResize);
 
-  return {
+  const api = {
     get running() { return running; },
     get camX() { return camX; },
     get camMin() { return 0; },
@@ -553,6 +586,7 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       ready = true;
       layout();
       fillSoaps();
+      layout();
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(tick);
     },
@@ -570,7 +604,11 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       if (!ready) return;
       layout();
       fillSoaps();
+      layout();
     },
     resetCam() { camX = 0; vel = 0; },
+    debugState() { return pick ? { need: [...pick.need], chosen: [...chosen], bars: pick.bars } : null; },
   };
+  if (isDebug() && typeof window !== 'undefined') window.__apo = api;
+  return api;
 }
