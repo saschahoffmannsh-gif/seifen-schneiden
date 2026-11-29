@@ -1,4 +1,6 @@
 // Seifensorten: Name, Grundfarbe (UI, Mischfarbe) – Muster/Motive siehe soapLooks.js.
+// Alle 60 Sorten (SHELF_SOAP_LIST) sind in Bestellungen und Küche spielbar.
+import { SPRITE_LOOKS } from './soapSpriteLooks.js';
 
 
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -67,10 +69,8 @@ export const SOAPS = {
 };
 export const SOAP_LIST = Object.values(SOAPS);
 for (const [k, s] of Object.entries(SOAPS)) s.key = k;
-export const SOAP_BY_ID = SOAP_LIST.slice().sort((a, b) => a.id - b.id);
 
-/** Extra sorts from the old A–Z cabinet (src/cabinet.js LOCKED, commit 5405cfc).
- *  Not used in the kitchen / orders; the painted shop display shows every sort once. */
+/** Weitere Sorten (früher nur Vitrine). Farben werden aus den gemalten Sprites übernommen. */
 const lighten = (h, t = 0.42) => {
   const r = (h >> 16) & 255, g = (h >> 8) & 255, b = h & 255;
   const L = (c) => Math.round(c + (255 - c) * t);
@@ -142,7 +142,22 @@ export const SHELF_EXTRAS = Object.fromEntries([
   extra(59, 'holunder',    'Holunder',    '💐', 0x7a5a8a),
 ]);
 
-/** All 60 shop sorts: 12 playable SOAP_LIST + 20 historical cabinet extras + 28 new (SS-21). */
+/** Alle 60 Sorten der Manufaktur: 12 klassische + 48 weitere (Vitrine + Küche + Bestellungen). */
 export const SHELF_SOAP_LIST = [...SOAP_LIST, ...Object.values(SHELF_EXTRAS)];
+for (const s of Object.values(SHELF_EXTRAS)) {
+  const p = SPRITE_LOOKS[s.key];
+  if (!p) continue;
+  s.base = p.base; s.light = p.light; s.accent = p.accent; s.swatch = p.swatch;
+}
 export const SHELF_SOAP_BY_ID = Object.fromEntries(SHELF_SOAP_LIST.map((s) => [s.id, s]));
 export const SHELF_SOAP_BY_KEY = { ...SOAPS, ...SHELF_EXTRAS };
+export const SOAP_BY_ID = SHELF_SOAP_LIST.slice().sort((a, b) => a.id - b.id);
+export const SOAP_COUNT = SHELF_SOAP_LIST.length;
+
+/**
+ * Sorten, aus denen Bestellungen gewürfelt werden.
+ * SS-23: hier auf freigeschaltete Sorten beschränken. Derzeit alle 60.
+ */
+export function getAvailableSorts() {
+  return SHELF_SOAP_LIST;
+}

@@ -5,7 +5,7 @@
 // spiegeln sie (setItem). Puzzle: Ein Stück aus dem Schrank = 10 Scheiben = 100 % einer Seife.
 // barsNeeded(order) = Stücke je Sorte, wenn man die Scheiben über alle Seifen addiert (ceil(Summe/10)).
 // Seifenkörbe (mehrere Seifen in einer Verpackung) kommen später und setzen auf items/qty auf.
-import { SOAP_LIST, SOAPS } from './soaps.js';
+import { SOAPS, SHELF_SOAP_BY_KEY, getAvailableSorts } from './soaps.js';
 import { ADDITIVES } from './additives.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE } from './shapes.js';
 import { PCT_PER_SLICE } from './config.js';
@@ -45,6 +45,29 @@ export function soapCountFor(done, r = Math.random()) {
 const shuffled = (a) => a.slice().sort(() => Math.random() - 0.5);
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
+/** Lose Familien, damit Rezepte eher zusammenpassen (Frucht, Blüte, Kraut, Würze, Creme/Holz). */
+const FAMILY = {
+  fruit: ['erdbeere','kirsche','mango','pfirsich','himbeere','blaubeere','apfel','birne','ananas','kiwi','wassermelone','traube','granatapfel','orange','zitrone','bergamotte'],
+  floral: ['lavendel','rose','kamille','jasmin','kirschbluete','veilchen','ringelblume','sonnenblume','hibiskus','holunder','mohn'],
+  herb: ['minze','eukalyptus','teebaum','aloe','lemongras','rosmarin','salbei','thymian','basilikum','gurke','matcha'],
+  spice: ['zimt','ingwer','kurkuma','kardamom','sternanis','patchouli','kaffee','rooibos'],
+  cream: ['vanille','kokos','honig','ziegenmilch','olive','sandelholz','hafer','sheabutter','mandel','walnuss','schokolade','karamell','meersalz','aktivkohle'],
+};
+const FAMILY_OF = {};
+for (const [fam, keys] of Object.entries(FAMILY)) for (const k of keys) FAMILY_OF[k] = fam;
+const familyOf = (s) => (s && FAMILY_OF[s.key]) || 'cream';
+
+/** k Sorten aus dem Vorrat, bevorzugt aus derselben Familie wie die erste. */
+function pickKinds(pool, k) {
+  const list = pool.filter(Boolean);
+  if (list.length <= k) return shuffled(list);
+  const start = pick(list);
+  const fam = familyOf(start);
+  const same = shuffled(list.filter((s) => s !== start && familyOf(s) === fam));
+  const rest = shuffled(list.filter((s) => s !== start && familyOf(s) !== fam));
+  return [start, ...same, ...rest].slice(0, k);
+}
+
 /** Eine Seife (item): Mischung aus kinds mit zufälligen 10er-Anteilen, ggf. ein Pflichtanteil für die erste Sorte. */
 function makeMix(kinds, firstPct = 0) {
   if (firstPct) {
@@ -67,21 +90,29 @@ function makeMix(kinds, firstPct = 0) {
  * Mehrere Seifen: alle teilen sich eine Sorte (das Rätsel: Anteile über die Seifen addieren),
  * höchstens 4 Sorten insgesamt (so viele Plätze hat das Regal).
  */
-export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0 } = {}) {
+export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0, sorts, keys, mix } = {}) {
   let customer;
   do { customer = CUSTOMERS[(Math.random() * CUSTOMERS.length) | 0]; } while (avoid.includes(customer) && avoid.length < CUSTOMERS.length);
-  const n = first ? 1 : soapCount || soapCountFor(done);
+  const poolSrc = (sorts && sorts.length) ? sorts
+    : (keys && keys.length) ? keys.map((k) => SHELF_SOAP_BY_KEY[k]).filter(Boolean)
+    : getAvailableSorts();
+  const n = first && !mix && !keys && !sorts ? 1 : soapCount || (mix ? 1 : soapCountFor(done));
   let mixes;
-  if (first) mixes = [[{ soap: SOAPS.vanille, pct: 60 }, { soap: SOAPS.erdbeere, pct: 40 }]];
-  else if (n === 1) {
-    const k = Math.random() < 0.35 ? 3 : 2;
+  if (mix && mix.length) {
+    mixes = [mix.map((m) => ({ soap: m.soap || SHELF_SOAP_BY_KEY[m.key], pct: m.pct })).filter((m) => m.soap)];
+  } else if (first && !keys && !sorts && !mix) {
+    mixes = [[{ soap: SOAPS.vanille, pct: 60 }, { soap: SOAPS.erdbeere, pct: 40 }]];
+  } else if (n === 1) {
+    const k = keys && keys.length ? Math.min(3, Math.max(1, poolSrc.length)) : (Math.random() < 0.35 ? 3 : 2);
     for (let tries = 0; tries < 20; tries++) {   // keine zwei gleichen Rezepte gleichzeitig am Brett
-      mixes = [makeMix(shuffled(SOAP_LIST).slice(0, k))];
+      const kinds = (keys && keys.length) ? poolSrc.slice(0, k) : pickKinds(poolSrc, Math.min(k, poolSrc.length));
+      mixes = [makeMix(kinds)];
       if (!avoidRecipes.includes(mixes[0].map((m) => m.soap.id + ':' + m.pct).join('+'))) break;
     }
   } else {
     // gemeinsame Sorte + je Seife 1 (bei 2 Seifen manchmal 2) weitere Sorten, insgesamt höchstens 4
-    const pool = shuffled(SOAP_LIST), shared = pool[0], others = pool.slice(1);
+    const pool = (keys && keys.length) ? shuffled(poolSrc) : pickKinds(poolSrc, poolSrc.length);
+    const shared = pool[0], others = pool.slice(1);
     const extra = n === 2 && Math.random() < 0.35 ? 2 : 1;
     // Anteile der gemeinsamen Sorte: in gut der Hälfte der Aufträge zusammen über 100 % (dann 2 Stücke nötig)
     const over = Math.random() < 0.6;

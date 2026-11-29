@@ -1,5 +1,5 @@
 import { barsNeeded, makeOrder, orderSorts } from './orders.js';
-import { SOAP_LIST, SHELF_SOAP_LIST } from './soaps.js';
+import { SHELF_SOAP_LIST } from './soaps.js';
 import './sound.js';   // zuerst: Ton an/aus (vor dem ersten AudioContext)
 import { ADDITIVES } from './additives.js';
 import { DECO_ITEMS } from './decoItems.js';
@@ -64,7 +64,7 @@ layoutUI();
 window.addEventListener('resize', layoutUI);
 window.__game = game; // für Tests/Debugging
 window.__barsNeeded = barsNeeded;   // Tests: Stücke je Sorte für einen Auftrag
-window.__makeOrder = makeOrder;   // Tests: Auftrag mit fester Seifenzahl (SS-17 3er/4er-Probe)
+window.__makeOrder = makeOrder;   // Tests: Auftrag mit keys/mix/sorts (auch neue Sorten) und fester Seifenzahl
 window.__menu = createMenu({
   getCoins: () => game.coins,
   // Bestellungen-Ansicht: echte Aufträge vom Brett; annehmen wie über den Zettel
@@ -85,7 +85,7 @@ window.__menu = createMenu({
           pick: { need: orderSorts(o).map((s) => s.id), bars: Object.fromEntries([...bars].map(([id, n]) => [id, n])) },
         };
       }
-      const taken = SOAP_LIST.map((soap) => { const s = game.supply.get(soap.id); return s && s.pieces > 0 ? { soap, pieces: s.pieces } : null; }).filter(Boolean);
+      const taken = SHELF_SOAP_LIST.map((soap) => { const s = game.supply.get(soap.id); return s && s.pieces > 0 ? { soap, pieces: s.pieces } : null; }).filter(Boolean);
       if (taken.length) return { items: taken, caption: 'Dein Vorrat für den Auftrag' };
       return { items: SHELF_SOAP_LIST.map((soap) => ({ soap, pieces: 2 })), caption: 'Die Sorten der Manufaktur' };
     } },

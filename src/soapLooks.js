@@ -11,6 +11,7 @@
 //  * kleine Bildchen für den Schrank.
 // Kosten: einmal beim Laden einer Seife 3600 Funktionsaufrufe, sonst nichts pro Frame.
 import { SOAP_BY_ID } from './soaps.js';
+import { SPRITE_LOOKS, spriteRgb } from './soapSpriteLooks.js';
 import { BLOCK } from './config.js';
 
 const NX = 15, NY = 24, NZ = 10;   // Entwurfsraster der Looks (fein); das Spiel-Raster (BLOCK) wird darauf abgebildet
@@ -176,30 +177,55 @@ export const LOOKS = {
   } },
 };
 
+/** Farbe aus dem gemalten Sprite (aufrecht, durch das ganze Stück als Querschnitt). */
+function spriteColorAt(soap, x, y, z, out) {
+  const g = spriteRgb(soap.key);
+  if (!g) return set(out, soap.base);
+  const px = Math.min(g.w - 1, Math.max(0, (x / NX) * g.w));
+  const py = Math.min(g.h - 1, Math.max(0, (1 - y / NY) * g.h));
+  const x0 = Math.floor(px), y0 = Math.floor(py);
+  const x1 = Math.min(g.w - 1, x0 + 1), y1 = Math.min(g.h - 1, y0 + 1);
+  const tx = px - x0, ty = py - y0;
+  const at = (ix, iy) => {
+    const o = (iy * g.w + ix) * 3;
+    return [g.rgb[o] / 255, g.rgb[o + 1] / 255, g.rgb[o + 2] / 255];
+  };
+  const a = at(x0, y0), b = at(x1, y0), c = at(x0, y1), d = at(x1, y1);
+  out[0] = lerp(lerp(a[0], b[0], tx), lerp(c[0], d[0], tx), ty);
+  out[1] = lerp(lerp(a[1], b[1], tx), lerp(c[1], d[1], tx), ty);
+  out[2] = lerp(lerp(a[2], b[2], tx), lerp(c[2], d[2], tx), ty);
+  const k = 0.94 + fbm(x * 0.16, y * 0.16, z * 0.4, (soap.id || 0) + 21) * 0.12;
+  return shade(out, k);
+}
+
+function lookAt(soap, x, y, z, out) {
+  const L = LOOKS[soap.id];
+  if (L) return L.colorAt(x, y, z, out);
+  if (soap.key && SPRITE_LOOKS[soap.key]) return spriteColorAt(soap, x, y, z, out);
+  return set(out, soap.base);
+}
+
 /** sRGB-Farbe des Würfels (i,j,k) einer Sorte. */
 export function lookColor(soap, i, j, k, out) {
-  const L = LOOKS[soap.id];
-  if (!L) return set(out, soap.base);
   // Würfelmitte des (gröberen) Spiel-Rasters ins Entwurfsraster der Looks (15 x 24 x 10) umrechnen
-  return L.colorAt((i + 0.5) * SX, (j + 0.5) * SY, (k + 0.5) * SZ, out);
+  return lookAt(soap, (i + 0.5) * SX, (j + 0.5) * SY, (k + 0.5) * SZ, out);
 }
-export const hasMotif = (soap) => !!(LOOKS[soap.id] && LOOKS[soap.id].motif);
-export const lookRough = (soap) => (LOOKS[soap.id] ? LOOKS[soap.id].rough : 0.42);
+export const hasMotif = (soap) => !!(LOOKS[soap.id] ? LOOKS[soap.id].motif : (soap.key && SPRITE_LOOKS[soap.key]));
+export const lookRough = (soap) => (LOOKS[soap.id] ? LOOKS[soap.id].rough : 0.4);
 
 /** Vorderseite einer Sorte als Bild (Ausschnitt x0..x1, y0..y1 im Würfelraster). */
 function drawFace(g, soap, ox, oy, w, h, x0 = 0, x1 = NX, y0 = 0, y1 = NY) {
   const img = g.createImageData(w, h), d = img.data, out = [0, 0, 0];
-  const L = LOOKS[soap.id];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const x = x0 + (px + 0.5) / w * (x1 - x0), y = y1 - (py + 0.5) / h * (y1 - y0);
-    if (L) L.colorAt(x, y, NZ - 0.5, out); else set(out, soap.base);
+    lookAt(soap, x, y, NZ - 0.5, out);
     const o = (py * w + px) * 4;
     d[o] = out[0] * 255; d[o + 1] = out[1] * 255; d[o + 2] = out[2] * 255; d[o + 3] = 255;
   }
   g.putImageData(img, ox, oy);
 }
 
-export const ATLAS_COLS = 4, ATLAS_ROWS = 3, TILE_W = 60, TILE_H = 96;
+export const ATLAS_COLS = 10, ATLAS_ROWS = 6, TILE_W = 60, TILE_H = 96;
 /** Atlas aller Sorten (Kachel = soap.id) für die Regal-Vorderseiten; Ausschnitt = sichtbare Platte. */
 export function makeFaceAtlas(inset) {   // inset in Würfeln des Spiel-Rasters
   const c = document.createElement('canvas');
