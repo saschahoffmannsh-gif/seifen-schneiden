@@ -21,7 +21,7 @@ import { SHELF_SCALE } from './shelfSoaps.js';
 import { PKG, TABLE_SPOT, PKG_SHELF_SCALE, SHADOW_SOAP, SHADOW_LID, MULTI, multiPose } from './packages.js';
 import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y, SHELF_VIEW_X } from './setting/wall.js';
 import { OrderNotes, NOTE_COUNT } from './orderNotes.js';
-import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded } from './orders.js';
+import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded, soapCountFor } from './orders.js';
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
 import { isDebug } from './debug.js';
 import { save, applyUnlocks, BAR_SLICES, BAR_PRICE, STOCK_MAX } from './save.js';
@@ -210,14 +210,19 @@ export class Game {
     this.toChoose();
   }
 
-  /** Neuer Auftrag nach der Puzzle-Kurve (orders.soapCountFor); mindestens ein Mehr-Seifen-Auftrag hängt immer am Brett. */
+  /** Neuer Auftrag nach der Stufen-Kurve (orders.soapCountFor). Ab Stufe 5 mindestens ein 2-Seifen-Zettel am Brett. */
   newOrder(first = false, forceMulti = false, opts = {}) {
     const level = progressInfo().level;
     const boardKinds = this.notes ? this.notes.orders.filter((o) => o && o !== this.order).map((o) => o.kind).filter(Boolean) : [];
     let kind = first ? null : ('kind' in opts ? opts.kind : rollSpecial({ level, done: save.done, boardKinds }));
     const multiOnBoard = this.notes && this.notes.orders.some((o) => o && o.items.length > 1 && o !== this.order);
-    let soapCount = forceMulti || (!first && !multiOnBoard) ? (save.done >= 4 && Math.random() < 0.3 ? 3 : 2) : 0;
-    if (kind === 'bulk') soapCount = opts.soapCount || bulkSoapCount(level);
+    let soapCount = 0;
+    if ('soapCount' in opts && opts.soapCount) soapCount = opts.soapCount;
+    else if (kind === 'bulk') soapCount = bulkSoapCount(level);
+    else if (!first) {
+      soapCount = soapCountFor(level, save.done);
+      if ((forceMulti || !multiOnBoard) && level >= 5 && soapCount < 2) soapCount = 2;
+    }
     return makeOrder({
       first, done: save.done, soapCount, kind, level,
       customer: opts.customer,

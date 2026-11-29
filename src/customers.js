@@ -117,7 +117,7 @@ export function patienceScale(order) {
 
 /**
  * Sonderauftrag auswürfeln. Höchstens einer am Brett.
- * Freischaltung: Eil ab Stufe 3, Geschenk ab 4, Großauftrag ab 5 (4 Seifen ab Stufe 7).
+ * Freischaltung: Eil ab Stufe 3, Geschenk ab 4, Großauftrag ab 10 (4 Seifen ab Stufe 14).
  */
 export function rollSpecial({ level = 1, done = 0, boardKinds = [] } = {}, rnd = Math.random()) {
   if (done < 1) return null;
@@ -125,7 +125,7 @@ export function rollSpecial({ level = 1, done = 0, boardKinds = [] } = {}, rnd =
   const pool = [];
   if (level >= 3 && done >= 2) pool.push(['rush', 0.16]);
   if (level >= 4 && done >= 3) pool.push(['gift', 0.13]);
-  if (level >= 5 && done >= 5) pool.push(['bulk', 0.11]);
+  if (level >= 10 && done >= 8) pool.push(['bulk', 0.10]);
   if (!pool.length) return null;
   let r = rnd, picked = null;
   for (const [k, p] of pool) {
@@ -136,7 +136,7 @@ export function rollSpecial({ level = 1, done = 0, boardKinds = [] } = {}, rnd =
 }
 
 export function bulkSoapCount(level, rnd = Math.random()) {
-  if (level >= 7 && rnd < 0.55) return 4;
+  if (level >= 14 && rnd < 0.55) return 4;
   return 3;
 }
 

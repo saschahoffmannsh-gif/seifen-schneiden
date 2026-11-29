@@ -152,7 +152,7 @@ Höchstens einer der drei Zettel am Brett ist besonders. Freischaltung nach Stuf
 | --- | --- | --- | --- |
 | Eilbestellung | 3 | Blitz, Timer | Kürzeres Zeitfenster (Temperament zählt mit). Bonus, wenn die volle-Laune-Zeit gehalten wird (`t ≤ tVoll`): `rund(12 + 0,15 × Lohn)`. Der Auftrag scheitert nie. |
 | Geschenkbox | 4 | Schleifen-Ecke | Höherer Lohn. Zum Abschicken braucht es eine Premium-Verpackung (Dosen, SS-30-Premium, festliche/teure Schachteln) **oder** einen Sticker. Ohne das federt der Wisch zurück. |
-| Großauftrag | 5 | Kisten-Symbol | 3 Seifen, ab Stufe 7 zur Hälfte 4 Seifen. Höherer Lohn. Damit erscheinen auch 4-Seifen-Aufträge. |
+| Großauftrag | 10 | Kisten-Symbol | 3 Seifen, ab Stufe 14 zur Hälfte 4 Seifen. Höherer Lohn. Damit erscheinen auch 4-Seifen-Aufträge. |
 
 Geduld-Skalierung: gemütlich ×1,15, eilig ×0,88, Eilbestellung zusätzlich ×0,48. Das leere Fenster bleibt lang genug, dass nichts scheitert.
 
@@ -166,6 +166,23 @@ Die Web-App lässt sich auf dem Home-Bildschirm installieren (iPhone: Safari →
 
 Service Worker (`sw.js`, erzeugt beim Build): precacht alle Dist-Dateien inklusive Three-Chunk, Texturen, Fonts und WebP. Die Cache-ID ist ein Hash über den gesamten Build – ein neues Deploy aktiviert einen neuen Worker, löscht alte Caches und bleibt nicht auf einem veralteten Stand hängen. `sw.js` selbst wird nicht gecacht. Speicherstand bleibt in `localStorage` (`seifen-save-v1`) und wird vom Worker nicht angefasst. Basis-Pfad `/seifen-schneiden/` (relative URLs, Vite `base: './'`).
 
-Runde Dosenwände nutzen 96 Segmente und behalten die geglätteten Zylinder-Normalen (kein Facetten-Schatten durch `computeVertexNormals` auf nicht-indexierter Geometrie). Die Wandzettel im Laden zeigen bei Sonderaufträgen dasselbe Abzeichen wie die Bestellkarten (Eilig / Geschenk / Groß, Geschenk zusätzlich mit Eckschleife). Leere Freundschafts-Herzen sind als klarer Umriss zu sehen, nicht nur als blasse Fläche. Die Seifenreihe auf dem mittleren Küchenbrett wird in der Bildmitte ausgerichtet (nur sichtbare Stücke, ohne leere Reserviert-Plätze), sodass alle Seifen (bis zu 4) in der Küche, beim Schneiden und an der Geschenktheke im Bild sind.
+Runde Dosenwände nutzen 160 Segmente und behalten die geglätteten Zylinder-Normalen (kein Facetten-Schatten durch `computeVertexNormals` auf nicht-indexierter Geometrie). Die Wandzettel im Laden zeigen bei Sonderaufträgen dasselbe Abzeichen wie die Bestellkarten (Eilig / Geschenk / Groß, Geschenk zusätzlich mit Eckschleife). Leere Freundschafts-Herzen sind als klarer Umriss zu sehen, nicht nur als blasse Fläche. Die Seifenreihe auf dem mittleren Küchenbrett wird in der Bildmitte ausgerichtet (nur sichtbare Stücke, ohne leere Reserviert-Plätze), sodass alle Seifen (bis zu 4) in der Küche, beim Schneiden und an der Geschenktheke im Bild sind. Im Seifenregal steht eine kompakte „Gesucht“-Leiste (Name + Farbpunkt); gefundene Sorten werden abgehakt. Die Leiste verdeckt den Schrank nicht und passt auf 360 px (überstehende Namen sind wischbar).
+
+### Auftragskurve (Seifen pro Bestellung)
+
+Normale Aufträge (ohne Großauftrag), nach Spielerstufe. Der Lernauftrag bleibt 1 Seife. XP-Formel unverändert: `10 + 8 × Sterne + 5 × (Seifen−1)`.
+
+| Stufe | 1 Seife | 2 Seifen | 3 Seifen | 4 Seifen |
+| --- | --- | --- | --- | --- |
+| 1 | 100 % | – | – | – |
+| 2 | 85 % | 15 % | – | – |
+| 3–4 | 70 % | 30 % | – | – |
+| 5–6 | 55 % | 45 % | – | – |
+| 7–8 | 42 % | 46 % | 12 % | – |
+| 9–11 | 30 % | 50 % | 20 % | – |
+| 12–13 | 25 % | 45 % | 30 % | – |
+| 14–17 | 22 % | 40 % | 38 % | – |
+
+4 Seifen gibt es nur als Großauftrag (ab Stufe 10, erst ab Stufe 14 mit 55 % Wahrscheinlichkeit 4 statt 3). Ab Stufe 5 hängt, falls nötig, mindestens ein Zwei-Seifen-Zettel am Brett; eine 3 wird nie erzwungen.
 
 

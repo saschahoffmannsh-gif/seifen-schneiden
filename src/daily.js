@@ -14,7 +14,7 @@ const POOL = [
   { id: 'bow1', title: 'Packe eine Schleife dazu', ev: 'bow', need: 1, coins: 15, xp: 6 },
   { id: 'rush1', title: 'Eine Eilbestellung rechtzeitig', ev: 'rushOk', need: 1, coins: 30, xp: 10, minLevel: 3 },
   { id: 'gift1', title: 'Eine Geschenkbox verschicken', ev: 'gift', need: 1, coins: 30, xp: 10, minLevel: 4 },
-  { id: 'bulk1', title: 'Einen Großauftrag abschließen', ev: 'bulk', need: 1, coins: 35, xp: 12, minLevel: 5 },
+  { id: 'bulk1', title: 'Einen Großauftrag abschließen', ev: 'bulk', need: 1, coins: 35, xp: 12, minLevel: 10 },
   { id: 'coins80', title: 'Verdiene 80 Münzen heute', ev: 'coins', need: 80, coins: 20, xp: 8 },
 ];
 

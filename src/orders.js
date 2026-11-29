@@ -32,16 +32,29 @@ function parts(n) {
 /**
  * Wie viele Seifen ein neuer Auftrag hat (Puzzle-Kurve nach abgeschlossenen Aufträgen `done`):
  *   Auftrag 1 (Lernauftrag): 1 Seife.
- *   ab Auftrag 2 (done 1–3): 60 % zwei Seifen, sonst eine.
- *   ab Auftrag 5 (done 4–7): 20 % drei, 55 % zwei, 25 % eine.
- *   ab Auftrag 9 (done ≥ 8): 35 % drei, 50 % zwei, 15 % eine.
- * Zusätzlich hängt ab dem Start immer mindestens ein Zwei-Seifen-Auftrag am Brett (forceMulti).
+ * Kurve nach Spielerstufe (SS-32): lange meist 1 Seife, 2 allmählich, 3 selten ab der Mitte,
+ * 4 nur als Großauftrag und erst spät (siehe bulkSoapCount).
+ *   Stufe 1: nur 1 Seife (Lernauftrag und die ersten Zettel).
+ *   Stufe 2: 15 % zwei, sonst eine.
+ *   Stufe 3–4: 30 % zwei, sonst eine.
+ *   Stufe 5–6: 45 % zwei, sonst eine (noch keine 3).
+ *   Stufe 7–8: 12 % drei, 46 % zwei, 42 % eine.
+ *   Stufe 9–11: 20 % drei, 50 % zwei, 30 % eine.
+ *   Stufe 12–13: 30 % drei, 45 % zwei, 25 % eine.
+ *   Stufe 14–17: 38 % drei, 40 % zwei, 22 % eine.
+ * Ab Stufe 5 hängt, falls nötig, mindestens ein Zwei-Seifen-Zettel am Brett (nie eine 3 erzwungen).
  */
-export function soapCountFor(done, r = Math.random()) {
+export function soapCountFor(level, done = 0, r = Math.random()) {
   if (done < 1) return 1;
-  if (done < 4) return r < 0.6 ? 2 : 1;
-  if (done < 8) return r < 0.2 ? 3 : r < 0.75 ? 2 : 1;
-  return r < 0.35 ? 3 : r < 0.85 ? 2 : 1;
+  const L = Math.max(1, level | 0);
+  if (L <= 1) return 1;
+  if (L === 2) return r < 0.15 ? 2 : 1;
+  if (L <= 4) return r < 0.30 ? 2 : 1;
+  if (L <= 6) return r < 0.45 ? 2 : 1;
+  if (L <= 8) return r < 0.12 ? 3 : r < 0.58 ? 2 : 1;
+  if (L <= 11) return r < 0.20 ? 3 : r < 0.70 ? 2 : 1;
+  if (L <= 13) return r < 0.30 ? 3 : r < 0.75 ? 2 : 1;
+  return r < 0.38 ? 3 : r < 0.78 ? 2 : 1;
 }
 
 const shuffled = (a) => a.slice().sort(() => Math.random() - 0.5);
@@ -104,7 +117,7 @@ export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done =
   const poolSrc = (sorts && sorts.length) ? sorts
     : (keys && keys.length) ? keys.map((k) => SHELF_SOAP_BY_KEY[k]).filter(Boolean)
     : getAvailableSorts();
-  let n = first && !mix && !keys && !sorts ? 1 : soapCount || (mix ? 1 : soapCountFor(done));
+  let n = first && !mix && !keys && !sorts ? 1 : soapCount || (mix ? 1 : soapCountFor(level, done));
   if (kind === 'bulk' && !first) n = soapCount || bulkSoapCount(level);
   if (first) kind = null;
   let mixes;
