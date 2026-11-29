@@ -76,8 +76,11 @@ export const PKG_GLOSS = { candy: 0.7, rosa: 0.6, mint: 0.45, aquarell: 0.3, ter
   'dose-emaille': 0.55, 'dose-emaille-eckig': 0.55, 'dose-apotheke': 0.35 };
 
 
-function metalFill(g, F, x, y, S, stops) {
-  const gr = g.createLinearGradient(x, y, x + S, y + S);
+function metalFill(g, F, x, y, S, stops, mode = 'diag') {
+  let gr;
+  if (mode === 'vert') gr = g.createLinearGradient(x, y, x, y + S);
+  else if (mode === 'rad') gr = g.createRadialGradient(x + S * 0.36, y + S * 0.3, S * 0.04, x + S / 2, y + S / 2, S * 0.72);
+  else gr = g.createLinearGradient(x, y, x + S, y + S);
   for (const [k, c] of stops) gr.addColorStop(k, c);
   g.fillStyle = gr; g.fillRect(x, y, S, S);
   if (F) { F.fillStyle = '#ff0000'; F.fillRect(x, y, S, S); }
@@ -269,18 +272,22 @@ const DESIGNS = {
     goldFrame(g, F, x, y, S, 6, 5);
   },
   dose(g, x, y, S, lid, F) {
-    metalFill(g, F, x, y, S, [[0, '#f2f5f8'], [0.35, '#ffffff'], [0.55, '#c5ced6'], [0.8, '#eef2f5'], [1, '#d0d7de']]);
-    if (lid) { embossRings(g, x, y, S, 3); g.fillStyle = 'rgba(40,50,60,0.35)'; g.font = `600 36px ${SERIF}`; g.textAlign = 'center'; g.fillText('ZINN', x + S / 2, y + S * 0.54); }
-    else { g.fillStyle = 'rgba(30,40,50,0.25)'; g.fillRect(x, y + S * 0.38, S, 8); g.fillRect(x, y + S * 0.62, S, 8); }
-    metalRim(g, F, x, y, S, 8);
+    metalFill(g, F, x, y, S, lid
+      ? [[0, '#ffffff'], [0.35, '#f4f8fc'], [0.7, '#e8eef5'], [1, '#f7fafc']]
+      : [[0, '#fbfcfe'], [0.45, '#f2f6fa'], [1, '#e6edf3']], lid ? 'rad' : 'vert');
+    if (lid) { embossRings(g, x, y, S, 3); g.fillStyle = 'rgba(50,60,75,0.28)'; g.font = `600 36px ${SERIF}`; g.textAlign = 'center'; g.fillText('ZINN', x + S / 2, y + S * 0.54); }
+    else { g.fillStyle = 'rgba(40,50,65,0.16)'; g.fillRect(x, y + S * 0.38, S, 8); g.fillRect(x, y + S * 0.62, S, 8); }
   },
   'dose-kupfer'(g, x, y, S, lid, F) {
-    metalFill(g, F, x, y, S, [[0, '#f3c4a0'], [0.3, '#ffd8b8'], [0.5, '#d4894c'], [0.75, '#b56a32'], [1, '#e8a06a']]);
+    metalFill(g, F, x, y, S, lid
+      ? [[0, '#ffd8bc'], [0.35, '#ffc4a0'], [0.7, '#e87848'], [1, '#f09860']]
+      : [[0, '#ffc8a8'], [0.5, '#e87848'], [1, '#d46838']], lid ? 'rad' : 'vert');
     if (lid) embossRings(g, x, y, S, 2);
-    metalRim(g, F, x, y, S, 8);
   },
   'dose-gold'(g, x, y, S, lid, F) {
-    metalFill(g, F, x, y, S, [[0, '#ffe9a0'], [0.3, '#fff6c8'], [0.5, '#e8c04a'], [0.75, '#d4a030'], [1, '#ffe08a']]);
+    metalFill(g, F, x, y, S, lid
+      ? [[0, '#fff6d8'], [0.3, '#ffe08a'], [0.65, '#ffc94a'], [1, '#f0b030']]
+      : [[0, '#ffe9b0'], [0.45, '#ffd056'], [1, '#e8a028']], lid ? 'rad' : 'vert');
     if (lid) {
       embossRings(g, x, y, S, 3);
       gold(g, F, x, y, S, (c) => star(c, x + S / 2, y + S / 2, S * 0.16));
@@ -432,6 +439,9 @@ const DESIGNS = {
   },
 };
 
+const BARE_METAL = new Set(['dose', 'dose-kupfer', 'dose-gold', 'dose-gold-eckig']);
+function isBareMetal(id) { return BARE_METAL.has(id); }
+
 /** Sättigung je Preisstufe: Basis etwas gedämpft, teure Sorten satter als gemalt. */
 function tierSat(cost) { return cost < 100 ? 0.82 : cost < 250 ? 1.0 : 1.15; }
 
@@ -454,9 +464,11 @@ export function makePackageAtlas(types) {
         mg.fillStyle = `rgb(0,${gl},0)`; mg.fillRect(x, yy, S, S);
         for (const ctx of [g, mg]) { ctx.save(); ctx.beginPath(); ctx.rect(x, yy, S, S); ctx.clip(); }
         DESIGNS[t.id](g, x, yy, S, lid, mg);
-        finish(g, x, yy, S, i * 2 + (lid ? 0 : 1), PKG_GLOSS[t.id] || 0);
+        if (!isBareMetal(t.id)) {
+          finish(g, x, yy, S, i * 2 + (lid ? 0 : 1), PKG_GLOSS[t.id] || 0);
+        }
         for (const ctx of [g, mg]) ctx.restore();
-        grade(g, x, yy, S, S, tierSat(t.cost));
+        if (!isBareMetal(t.id)) grade(g, x, yy, S, S, tierSat(t.cost));
       }
     });
   };

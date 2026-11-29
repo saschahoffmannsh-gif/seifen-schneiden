@@ -39,7 +39,7 @@ export function tinRoundGeos({ R, H, wall = 0.022, lipH = 0, segs = 48 } = {}) {
   const backStart = Math.PI / 2 + arc / 2;
   const backLen = Math.PI * 2 - arc;
   const parts = [
-    new THREE.CylinderGeometry(R, R, openFront ? H : H, segs, 1, true, openFront ? backStart : 0, openFront ? backLen : Math.PI * 2).translate(0, H / 2, 0),
+    new THREE.CylinderGeometry(R, R, H, segs, 1, true, openFront ? backStart : -Math.PI / 2, openFront ? backLen : Math.PI * 2).translate(0, H / 2, 0),
     new THREE.CircleGeometry(R * 0.995, segs).rotateX(-Math.PI / 2).translate(0, 0.004, 0),
     rimTorus(R, H, 0.012, segs),
   ];
@@ -57,6 +57,22 @@ export function tinRoundGeos({ R, H, wall = 0.022, lipH = 0, segs = 48 } = {}) {
   return { body, front };
 }
 
+/** Planare Deckel-UVs von oben (XZ): der Atlas-Druck liegt flach auf dem Spiegel, ohne Tortenstücke. */
+export function tinLidPlanarUV(geo, R) {
+  const p = geo.attributes.position;
+  let uv = geo.attributes.uv;
+  if (!uv) {
+    uv = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+    geo.setAttribute('uv', uv);
+  }
+  const span = Math.max(0.08, R * 2);
+  for (let i = 0; i < p.count; i++) {
+    uv.setXY(i, p.getX(i) / span + 0.5, p.getZ(i) / span + 0.5);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
 /** Schraub-/Pressdeckel einer runden Dose: Schürze + leicht gewölbter Spiegel + Prägering. */
 export function tinRoundLid(R, lidH, segs = 48) {
   const skirt = R + 0.02;
@@ -70,7 +86,7 @@ export function tinRoundLid(R, lidH, segs = 48) {
   ].map(([x, y]) => new THREE.Vector2(x, y));
   const g = new THREE.LatheGeometry(prof, segs);
   g.computeVertexNormals();
-  return g;
+  return tinLidPlanarUV(g, skirt);
 }
 
 /**
@@ -227,9 +243,9 @@ export function makeStrawMesh() {
 export function tinAtlasMaterial(map, rows, lid, repx = 1, extra = {}, fxMap = null, wrapY = false) {
   const mat = new THREE.MeshStandardMaterial({
     map,
-    roughness: 0.38,
-    metalness: 0.62,
-    envMapIntensity: 1.25,
+    roughness: 0.24,
+    metalness: 0.88,
+    envMapIntensity: 3.1,
     ...extra,
   });
   mat.defines = { PKG_LID: lid ? '1.0' : '0.0', PKG_ROWS: rows.toFixed(1), PKG_COLS: ATLAS_COLS.toFixed(1), PKG_REPX: repx.toFixed(1), PKG_WRAPY: wrapY ? '1.0' : '0.0' };
@@ -246,8 +262,20 @@ export function tinAtlasMaterial(map, rows, lid, repx = 1, extra = {}, fxMap = n
         vec2 auv = vec2((vCell.x + 0.03 + 0.94 * tuv.x) / PKG_COLS, 1.0 - (vCell.y + 1.0 - (0.03 + 0.94 * tuv.y)) / PKG_ROWS);
         diffuseColor *= texture2D(map, auv);
         vec4 pkgFx = texture2D(fxMap, auv);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.18, pkgFx.r); roughnessFactor = mix(roughnessFactor, 0.42, pkgFx.g);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 1.0, pkgFx.r); metalnessFactor = mix(metalnessFactor, 0.12, pkgFx.g);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.14, pkgFx.r); roughnessFactor = mix(roughnessFactor, 0.45, pkgFx.g);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 1.0, pkgFx.r); metalnessFactor = mix(metalnessFactor, 0.12, pkgFx.g);')
+      .replace('#include <opaque_fragment>', `
+        {
+          vec3 tinN = normalize(normal);
+          vec3 tinV = normalize(vViewPosition);
+          vec3 tinL = normalize(vec3(0.42, 0.94, 0.52));
+          float tinRim = pow(clamp(1.0 - max(dot(tinN, tinV), 0.0), 0.0, 1.0), 2.2);
+          float tinFill = 0.2 + 0.3 * max(dot(tinN, tinL), 0.0);
+          outgoingLight += diffuseColor.rgb * (tinFill + tinRim * 0.5);
+          float tinSpec = pow(max(dot(tinN, normalize(tinL + tinV)), 0.0), 40.0);
+          outgoingLight += vec3(1.0, 0.97, 0.92) * tinSpec * (0.22 + 0.16 * pkgFx.r);
+        }
+        #include <opaque_fragment>`);
     sh.uniforms.fxMap = { value: fxMap };
   };
   mat.customProgramCacheKey = () => 'tinA' + lid + repx + wrapY;

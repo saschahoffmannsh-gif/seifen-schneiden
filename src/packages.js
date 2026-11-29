@@ -277,7 +277,7 @@ export class Packages {
     const t1 = tinRoundGeos({ R, H: h });
     FAM.tin = {
       body: t1.body, lid: tinRoundLid(R, lidH),
-      mB: T(false, 3, { side: THREE.DoubleSide }), mL: T(true, 3),
+      mB: T(false, 3, { side: THREE.DoubleSide }), mL: T(true, 1),
       foot: [2 * R, 2 * R], tissue: FAM.round.tissue,
     };
     const tb1 = tinBoxGeos({ W: w, H: h, D: d });
@@ -298,7 +298,7 @@ export class Packages {
         const tg = tinRoundGeos({ R: Rt, H, lipH });
         FAM['tin' + n] = {
           body: tg.body, lid: tinRoundLid(Rt, lidH), front: tg.front,
-          mB: T(false, 3, { side: THREE.DoubleSide }), mL: T(true, 3),
+          mB: T(false, 3, { side: THREE.DoubleSide }), mL: T(true, 1),
           foot: [2 * Rt, 2 * Rt], h: H, tissue: FAM.round.tissue, members: 'tin', multi: +n,
         };
       } else {
