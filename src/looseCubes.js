@@ -14,9 +14,9 @@ const GRID_OFF = (GRID * CUBE) / 2;
 
 // Schüttgut-Verhalten des Haufens
 const PILE = {
-  repose: 0.42,     // flacher, breiter Haufen
-  slideSpeed: 0.62, // Rutsch-/Rollgeschwindigkeit hangabwärts
-  outward: 0.16,    // leichter Zug nach außen, ohne zwei Ohren am Rand
+  repose: 0.45,     // etwas steiler, Haufen bleibt mittiger
+  slideSpeed: 0.52,
+  outward: 0.06,    // kaum nach außen, damit der Haufen in der Mitte bleibt
   maxHops: 70,
 };
 const ACTIVE_CAP = 700;  // weiches Limit: langsame Würfel in der Schale früher einschlafen
@@ -100,9 +100,9 @@ export class LooseCubes {
     if (this.slope.on) {
       const sl = this.slope, e = sl.inv, m = sl.m;
       const lx = e[0] * x + e[4] * y + e[8] * z + e[12];
-      const pop = 0.32 + Math.random() * 0.48;                 // aus der Fläche / leicht nach oben
-      const side = (lx >= 0 ? 1 : -1) * (0.16 + Math.random() * 0.48) + (Math.random() - 0.5) * 0.32;
-      const along = 0.22 + Math.random() * 0.42;                // hangabwärts / mit dem Schnitt, etwas mehr nach vorne
+      const pop = 0.28 + Math.random() * 0.42;                 // aus der Fläche / leicht nach oben
+      const side = (lx >= 0 ? 1 : -1) * (0.04 + Math.random() * 0.12) + (Math.random() - 0.5) * 0.10;
+      const along = -0.06 + Math.random() * 0.26;               // wenig nach vorne, manche leicht nach hinten (Schalenmitte/hinten)
       this.vel[o]     =  m[0] * side - m[4] * along + m[8] * pop;
       this.vel[o + 1] =  m[1] * side - m[5] * along + m[9] * pop;
       this.vel[o + 2] =  m[2] * side - m[6] * along + m[10] * pop;
@@ -207,12 +207,7 @@ export class LooseCubes {
             const edgeAmt = Math.max(0, (Math.abs(lx) - (sl.halfX - CUBE)) / (CUBE + HALF * 0.12));
             if (edgeAmt > 0) {
               const sgn = lx >= 0 ? 1 : -1;
-              const push = (1.4 + 2.0 * edgeAmt) * h;
-              V[o] += m[0] * sgn * push; V[o + 1] += m[1] * sgn * push; V[o + 2] += m[2] * sgn * push;
-            } else {
-              // auf der Fläche leichten Seitenschub weg von der Mitte
-              const sgn = lx >= 0 ? 1 : -1;
-              const push = (0.7 + 0.5 * ((i * 0.381966) % 1)) * h;
+              const push = (0.5 + 0.7 * edgeAmt) * h;          // nur leicht über die Kante, nicht seitlich davonfliegen
               V[o] += m[0] * sgn * push; V[o + 1] += m[1] * sgn * push; V[o + 2] += m[2] * sgn * push;
             }
           }
@@ -246,7 +241,11 @@ export class LooseCubes {
         y = ground + HALF;
         V[o + 1] = -V[o + 1] * (V[o + 1] < -0.6 ? 0.32 : 0.16);
         // Geräusch genau beim ersten Aufprall (nicht erst beim Liegenbleiben nach dem Rutschen)
-        if (!this.hit[i]) { this.hit[i] = 1; if (this.onLand) this.onLand(); }
+        if (!this.hit[i]) {
+          this.hit[i] = 1;
+          V[o] *= 0.55; V[o + 2] *= 0.55;   // erster Aufprall: Seitwärts-Tempo weg, bleibt mittiger
+          if (this.onLand) this.onLand();
+        }
         // Schüttgut: Ist ein Nachbar deutlich tiefer, rollt/rutscht der Würfel dorthin (animiert,
         // über die normale Physik), statt hier liegen zu bleiben. So entsteht ein flacher Hügel.
         // Gefälle nur prüfen, wenn der Würfel eine neue Zelle erreicht (nicht in jedem Schritt)
@@ -271,14 +270,17 @@ export class LooseCubes {
         } else if (!this.sliding[i]) {
           // Boden: bei Tempo gleiten, bei langsamer Fahrt stärker bremsen (0,5–1 s)
           const spd2pre = V[o] * V[o] + V[o + 2] * V[o + 2];
-          const damp = spd2pre > 0.25 ? 0.97 : spd2pre > 0.08 ? 0.93 : 0.86;
+          const damp = spd2pre > 0.20 ? 0.93 : spd2pre > 0.06 ? 0.87 : 0.78;
           V[o] *= damp; V[o + 2] *= damp;
-          S[o] *= 0.86; S[o + 1] *= 0.86; S[o + 2] *= 0.86;
+          S[o] *= 0.82; S[o + 1] *= 0.82; S[o + 2] *= 0.82;
           const rl = Math.sqrt(x * x + z * z);
-          if (rl > 0.62) {
-            const pull = (rl - 0.55) * 2.2 * h;
+          if (rl > 0.42) {
+            const pull = (rl - 0.32) * 6.0 * h;
             V[o] -= (x / rl) * pull; V[o + 2] -= (z / rl) * pull;
           }
+          if (Math.abs(x) > 0.52) V[o] -= Math.sign(x) * (Math.abs(x) - 0.48) * 10 * h;
+          // zu weit vorn in der Schale: etwas nach hinten zur Mitte ziehen
+          if (z > 0.22) V[o + 2] -= (z - 0.12) * 1.8 * h;
           const spd2 = V[o] * V[o] + V[o + 2] * V[o + 2];
           if (this.activeCount > ACTIVE_CAP && y < 0.5 && spd2 < 0.55) {
             P[o] = x; P[o + 1] = y; P[o + 2] = z; this.settle(i); continue;
