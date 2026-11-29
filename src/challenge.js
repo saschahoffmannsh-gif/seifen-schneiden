@@ -99,14 +99,16 @@ export function tipCoins({ perfect = false, patience = 0, reward = 0 } = {}) {
 
 /**
  * Endbewertung eines Auftrags: Mittel der Seifensterne + optionale Schleife (+½, freiwillig)
- * + Geduld (±½). Immer zwischen 1 und 5. `pay` ist der bisherige Lohn (Seifen+Karton+Deko).
+ * + Geduld (±½) + optionale Premium-Verpackung (+¼ oder +½). Immer zwischen 1 und 5.
+ * `pay` ist der bisherige Lohn (Seifen+Karton+Deko). SS-27-Teile (Mischung, Schleife, Tempo) unverändert.
  */
-export function finalRating({ soaps = [], bow = false, patience, pay = 0 } = {}) {
+export function finalRating({ soaps = [], bow = false, patience, pay = 0, pack = 0 } = {}) {
   const list = soaps.length ? soaps : [{ stars: 3, acc: 80, grade: 'Gut', addOk: true, shapeOk: true }];
   const mixAvg = list.reduce((a, f) => a + Math.max(0, Math.min(5, +f.stars || 0)), 0) / list.length;
   const bowBonus = bow ? 0.5 : 0;
   const patMod = patience ? patience.starMod : 0;
-  const avg = Math.max(1, Math.min(5, mixAvg + bowBonus + patMod));
+  const packBonus = pack > 0.4 ? 0.5 : pack > 0 ? 0.25 : 0;
+  const avg = Math.max(1, Math.min(5, mixAvg + bowBonus + patMod + packBonus));
   const allPerfect = list.every((f) => (f.grade === 'Perfekt' || f.perfect) && f.addOk !== false && f.shapeOk !== false);
   const reward = list.reduce((a, f) => a + (f.price || 0), 0) || pay;
   const tip = tipCoins({ perfect: allPerfect, patience: patience ? patience.frac : 0, reward });
@@ -131,6 +133,7 @@ export function finalRating({ soaps = [], bow = false, patience, pay = 0 } = {})
     });
   }
   if (bow) rows.push({ label: 'Schleife', value: '+½ Stern', cls: 'good' });
+  if (packBonus) rows.push({ label: 'Verpackung', value: packBonus >= 0.5 ? '+½ Stern' : '+¼ Stern', cls: 'good' });
   if (tip) rows.push({ label: 'Trinkgeld', value: `+${tip} 🪙`, cls: 'good' });
-  return { avg, mixAvg, bowBonus, patMod, tip, allPerfect, rows };
+  return { avg, mixAvg, bowBonus, patMod, packBonus, tip, allPerfect, rows };
 }

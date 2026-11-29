@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { BLOCK, BOWL, CUBE, CUT, OVEN_SECONDS, BLOCK_BASE_Y, SLICES, MOULD_CUBES, PCT_PER_SLICE } from './config.js';
 import { SOAP_BY_ID } from './soaps.js';
 import { makeMarbleTexture } from './marble.js';
-import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, haptic } from './audio.js';
+import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndMetalLid, sndMetalTick, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, haptic } from './audio.js';
 import { fx } from './fx.js';
 import { moodHtml } from './ui.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
@@ -29,7 +29,7 @@ import { grantOrderXp, sortPrice, sortLevel, isSortUnlocked, progressInfo } from
 import { mixTolerance, mixAccuracy, starsFromAccuracy, priceFactor, patienceTiming, patienceFromTime, finalRating } from './challenge.js';
 import { soapSpriteUrl } from './apothecary.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE, giftShapes, shapeGeometry, shapeEmboss, shapeIconURL, insideShape, shapeTopY } from './shapes.js';
-import { PKG_CATS, PACKAGE_TYPES } from './decor.js';
+import { PKG_CATS, PACKAGE_TYPES, packagesUnlockedBetween, packageAvailable } from './decor.js';
 import { Deco } from './deco.js';
 import { Showcase } from './showcase.js';
 import { CutRig } from './cutRig.js';
@@ -1120,9 +1120,11 @@ export class Game {
     sndCardboard(); haptic(8);
     this.stationUI(true);
     this.play(0.5, (e) => {
+      if (this.pkgSlot !== i) return;
       _a.copy(P); _a.y += (1 - e) * 0.6;
       this.packages.setBody(i, _a, 0, 1);
     }, () => {
+      if (this.pkgSlot !== i) return;
       this.packages.setBody(i, P, 0, 1);
       this.state = 'station';
       this.stationUI();
@@ -1164,13 +1166,31 @@ export class Game {
     this.setLidOpen(this.lidK ?? 0);
   }
 
-  /** Deckel: k = 1 zu (liegt auf), 0 = offen (weg, unsichtbar). Deckel-Deko hängt am Deckel. */
+  /** Deckel: k = 1 zu (liegt auf), 0 = offen. Schraub-/Pressdeckel bleiben in voller Größe und drehen bzw. senken sich. */
   setLidOpen(k) {
     this.lidK = k;
     if (this.pkgSlot >= 0 && this.packages.setFrontOpen) this.packages.setFrontOpen(this.pkgSlot, k < 0.82);
     const P = TABLE_SPOT.pkg;
-    _a.copy(P); _a.y += this.packages.lidY + (1 - k) * 0.7;
-    this.packages.setLid(this.pkgSlot, _a, (1 - k) * 0.5, 0, 0, Math.max(1e-4, k));
+    const style = this.pkgType && this.pkgType.lid;
+    if (style === 'screw') {
+      _a.copy(P); _a.y += this.packages.lidY + (1 - k) * 0.55;
+      this.packages.setLid(this.pkgSlot, _a, 0, (1 - k) * Math.PI * 2 * 1.35, 0, 1);
+    } else if (style === 'press') {
+      _a.copy(P); _a.y += this.packages.lidY + (1 - k) * 0.5;
+      this.packages.setLid(this.pkgSlot, _a, 0, 0, 0, 1);
+    } else if (this.pkgType && this.pkgType.shape === 'window') {
+      if (k >= 0.97) {
+        _a.copy(P); _a.y += this.packages.lidY;
+        this.packages.setLid(this.pkgSlot, _a, 0, 0, 0, 1);
+      } else {
+        _a.copy(TABLE_SPOT.lid);
+        _a.y += (1 - k) * 0.05;
+        this.packages.setLid(this.pkgSlot, _a, 0, TABLE_SPOT.lidRy, 0, 1);
+      }
+    } else {
+      _a.copy(P); _a.y += this.packages.lidY + (1 - k) * 0.7;
+      this.packages.setLid(this.pkgSlot, _a, (1 - k) * 0.5, 0, 0, Math.max(1e-4, k));
+    }
   }
 
   /** Deckel weich auf-/zuklappen, danach then(). */
@@ -1178,12 +1198,27 @@ export class Game {
     const from = this.lidK ?? 0;
     if (from === to) { then && then(); return; }
     this.stBusy = true;
+    const style = this.pkgType && this.pkgType.lid;
+    const screw = style === 'screw', press = style === 'press';
     const bounce = to === 1
-      ? (t) => (t < 0.7 ? (t / 0.7) * 1.18 : 1.18 + (1 - 1.18) * (1 - (1 - (t - 0.7) / 0.3) ** 2))
-      : undefined;
-    this.play(to === 1 ? 0.52 : 0.45, (e) => this.setLidOpen(from + (to - from) * e), () => {
+      ? (screw
+        ? (t) => 1 - (1 - t) ** 1.45
+        : press
+          ? (t) => (t < 0.72 ? (t / 0.72) * 1.1 : 1.1 + (1 - 1.1) * (1 - (1 - (t - 0.72) / 0.28) ** 2))
+          : (t) => (t < 0.7 ? (t / 0.7) * 1.18 : 1.18 + (1 - 1.18) * (1 - (1 - (t - 0.7) / 0.3) ** 2)))
+      : (screw ? (t) => t * t : undefined);
+    const dur = to === 1 ? (screw ? 0.9 : press ? 0.48 : 0.52) : (screw ? 0.7 : 0.45);
+    if (screw && to === 1) {
+      this._lidTicks = [0.28, 0.52, 0.72].map((t0) => setTimeout(() => sndMetalTick(), t0 * 1000 * dur));
+    }
+    this.play(dur, (e) => this.setLidOpen(from + (to - from) * e), () => {
       this.stBusy = false;
-      if (to === 1) { sndLid(); haptic(15); fx.shake(0.018, 0.12); }
+      if (this._lidTicks) { this._lidTicks.forEach(clearTimeout); this._lidTicks = null; }
+      if (to === 1) {
+        if (screw) { sndMetalLid('screw'); haptic([8, 18, 20]); fx.shake(0.016, 0.1); }
+        else if (press) { sndMetalLid('press'); haptic(16); fx.shake(0.02, 0.12); }
+        else { sndLid(); haptic(15); fx.shake(0.018, 0.12); }
+      }
       then && then();
     }, bounce);
   }
@@ -1210,7 +1245,9 @@ export class Game {
     if (!this.stTile) options = [];   // SS-18: Auswahl erst nach Tipp auf „Schachtel“
     else if (this.stTile === 'box') {
       const th = this.packages.makeThumbs(this.renderer, n);
+      const lvl = progressInfo().level;
       options = this.packages.types.map((t, i) => ({ kind: 'pkg', type: t, id: t.id, name: t.name, thumb: th[i], locked: !t.unlocked, cost: t.cost, bonus: t.bonus * n,
+        minLevel: t.minLevel || 0, gated: !t.unlocked && !packageAvailable(t, lvl),
         sub: t.bonus ? `+${t.bonus * n} 🪙` : (n > 1 ? `Standard · ${n}` : 'Standard'), sel: this.pkgType === t, fits: this.packages.fitsCount(i, n) })).filter((x) => x.fits);
     } else {
       const group = this.stTile === 'bow' ? 'baender' : 'siegel', th = this.deco.makeThumbs(this.renderer, DECO_ITEMS);
@@ -1251,6 +1288,10 @@ export class Game {
     const boxPick = x && x.kind === 'pkg' && this.stStep === 'box' && !this.stBusy;
     if (!this.stIdle() && !boxPick) return;
     if (x.locked) {
+      if (x.gated) {
+        this.ui.openUnlock(x, this.coins, () => false, { line: `Ab Stufe ${x.minLevel} kaufbar.`, verb: `Ab Stufe ${x.minLevel}` });
+        return;
+      }
       this.ui.openUnlock(x, this.coins, () => this.buy(x.cost, (x.kind === 'pkg' ? 'pkg:' : 'deco:') + x.id, () => {
         if (x.kind === 'pkg') x.type.unlocked = true; else x.item.unlocked = true;
         setTimeout(() => this.stationOption({ ...x, locked: false }), 50);
@@ -1263,7 +1304,7 @@ export class Game {
       if (this.pkgType !== x.type) {
         this.pkgType = x.type;
         this.stationBox(this.packages.slotOf(x.type.id));
-        sndCardboard(); haptic(8);
+        if (x.type.lid) { sndMetalTick(); haptic(8); } else { sndCardboard(); haptic(8); }
       }
       this.stationUI();
       return;
@@ -1358,12 +1399,17 @@ export class Game {
   openPicker() {
     this.state = 'picker';
     const thumbs = this.packages.makeThumbs(this.renderer);
+    const lvl = progressInfo().level;
     const items = this.packages.types.map((t, i) => ({ id: t.id, name: t.name, cat: t.cat, thumb: thumbs[i], unlocked: t.unlocked,
-      cost: t.cost, bonus: t.bonus, sub: t.bonus ? `+${t.bonus} 🪙` : 'Standard', type: t }));
+      cost: t.cost, bonus: t.bonus, minLevel: t.minLevel || 0, gated: !t.unlocked && !packageAvailable(t, lvl),
+      sub: t.bonus ? `+${t.bonus} 🪙` : 'Standard', type: t }));
     this.ui.openSheet(items, {
       title: 'Verpackung', cats: PKG_CATS,
       coins: () => this.coins,
-      onBuy: (it) => this.buy(it.cost, 'pkg:' + it.id, () => { it.type.unlocked = true; }),
+      onBuy: (it) => {
+        if (it.gated) return false;
+        return this.buy(it.cost, 'pkg:' + it.id, () => { it.type.unlocked = true; });
+      },
       onSelect: (it) => {
         this.state = 'pickPkg';
         this.pkgType = it.type;
@@ -1812,7 +1858,7 @@ export class Game {
       const earned = this.stationPay();
       const bow = this.deco.applied.some((x) => x.group === 'baender');
       const pat = this.patienceInfo();
-      const rated = finalRating({ soaps: fs, bow, patience: pat, pay: earned });
+      const rated = finalRating({ soaps: fs, bow, patience: pat, pay: earned, pack: (this.pkgType && this.pkgType.rateBonus) || 0 });
       const avg = fs.length ? rated.avg : 0;
       const db = this.deco.bonus;
       this.deco.reset(); this.ui.setDeco(0);
@@ -1825,7 +1871,9 @@ export class Game {
         save.done = save.done + 1;
         if (fs.length) save.addRating(avg);
         this.pendingLevelUp = grantOrderXp({ stars: avg || 3, soaps: Math.max(1, fs.length) });
-        if (!this.pendingLevelUp.leveled) this.pendingLevelUp = null;
+        if (this.pendingLevelUp.leveled) {
+          this.pendingLevelUp.newPacks = packagesUnlockedBetween(this.pendingLevelUp.from, this.pendingLevelUp.to);
+        } else this.pendingLevelUp = null;
         // SS-18/27: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken, mit Aufschlüsselung
         if (fs.length) this.ui.showRating({
           customer: o && o.customer, avg,

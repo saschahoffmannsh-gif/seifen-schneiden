@@ -192,12 +192,19 @@ export function createUI() {
       };
       items.forEach((it) => {
         const b = document.createElement('button');
-        b.className = 'pkg-card' + (it.unlocked ? '' : ' locked') + (it.disabled ? ' disabled' : '');
+        b.className = 'pkg-card' + (it.unlocked ? '' : ' locked') + (it.gated ? ' gated' : '') + (it.disabled ? ' disabled' : '');
+        const lockSub = it.gated
+          ? `<span class="pkg-sub price"><span class="pkg-lvl">Stufe ${it.minLevel}</span></span><span class="lock">${ICON.lock}</span>`
+          : `<span class="pkg-sub price">${ICON.coin}${it.cost}</span><span class="lock">${ICON.lock}</span>`;
         b.innerHTML = `<span class="pkg-thumb"><img alt="" src="${it.thumb}"></span><span class="pkg-name">${rich(it.name)}</span>`
-          + (it.unlocked ? `<span class="pkg-sub">${rich(it.sub || '')}</span>` : `<span class="pkg-sub price">${ICON.coin}${it.cost}</span><span class="lock">${ICON.lock}</span>`);
+          + (it.unlocked ? `<span class="pkg-sub">${rich(it.sub || '')}</span>` : lockSub);
         b.dataset.cat = it.cat || '';
         if (it.cat && !(it.cat in firstOf)) firstOf[it.cat] = b;
         const locked = () => {
+          if (it.gated) {
+            this.openUnlock(it, o.coins(), () => false, { line: `Ab Stufe ${it.minLevel} kaufbar.`, verb: `Ab Stufe ${it.minLevel}` });
+            return;
+          }
           this.openUnlock(it, o.coins(), () => {
             if (!o.onBuy(it)) return false;
             it.unlocked = true;
@@ -257,9 +264,10 @@ export function createUI() {
       $('unlock-name').textContent = it.name;
       $('unlock-bonus').innerHTML = rich(o.line || `+${it.bonus} 🪙 pro Verkauf`);
       $('unlock-have').innerHTML = rich(`Guthaben ${coins} 🪙`);
+      const gated = !!(it.gated || o.gated);
       const enough = coins >= it.cost;
-      btn.disabled = !enough;
-      btn.innerHTML = rich(!it.cost ? (o.verb || 'Nehmen') : enough ? `${o.verb || 'Freischalten'} für ${it.cost} 🪙` : `Zu wenig Münzen · ${it.cost} 🪙`);
+      btn.disabled = gated || !enough;
+      btn.innerHTML = rich(gated ? (o.verb || `Ab Stufe ${it.minLevel}`) : !it.cost ? (o.verb || 'Nehmen') : enough ? `${o.verb || 'Freischalten'} für ${it.cost} 🪙` : `Zu wenig Münzen · ${it.cost} 🪙`);
       const close = () => { root.classList.remove('open'); btn.onclick = null; root.onclick = null; };
       btn.onclick = () => { if (buy()) { if (it.cost) sndCoins(false); sndUnlock(); fx.sparkle(root, 20); haptic(18); close(); } };
       $('unlock-close').onclick = close;
@@ -344,14 +352,21 @@ export function createUI() {
         return;
       }
       const names = (d.newSorts || []).filter(Boolean);
+      const packs = (d.newPacks || []).filter(Boolean);
       $('lu-banner').textContent = d.to >= 17 ? 'Höchste Stufe!' : 'Neue Stufe!';
       $('lu-level').textContent = `Stufe ${d.to}`;
-      $('lu-lead').textContent = names.length
-        ? (names.length === 1 ? 'Neue Sorte freigeschaltet:' : 'Neue Sorten freigeschaltet:')
+      const bits = [];
+      if (names.length) bits.push(names.length === 1 ? 'Neue Sorte' : 'Neue Sorten');
+      if (packs.length) bits.push(packs.length === 1 ? 'neue Verpackung kaufbar' : 'neue Verpackungen kaufbar');
+      $('lu-lead').textContent = bits.length
+        ? (bits.join(' und ')[0].toUpperCase() + bits.join(' und ').slice(1) + ':')
         : (d.to >= 17 ? 'Alle Stufen-Sorten sind frei.' : 'Alle neuen Sorten hattest du schon.');
+      const packRows = packs.map((s, i) =>
+        `<div class="lu-sort lu-pack" style="--d:${(0.12 + (names.length + i) * 0.1).toFixed(2)}s"><i class="lu-sw lu-pkg"></i><b>${s.name}</b><small>jetzt kaufbar</small></div>`
+      );
       $('lu-sorts').innerHTML = names.map((s, i) =>
         `<div class="lu-sort" style="--d:${(0.12 + i * 0.1).toFixed(2)}s"><i class="lu-sw" style="background:${s.swatch || s.base}"></i><b>${s.name}</b></div>`
-      ).join('');
+      ).join('') + packRows.join('');
       const close = () => {
         clearTimeout(this._luT);
         $('lu-ok').onclick = null; root.onclick = null;
@@ -363,7 +378,7 @@ export function createUI() {
       root.classList.add('open');
       try { sndFanfare(); haptic([20, 40, 20, 40, 45]); } catch { /* optional */ }
       setTimeout(() => fx.sparkle(root.querySelector('.lu-card') || root, 28), 120);
-      for (let k = 0; k < Math.min(3, Math.max(1, names.length)); k++) sndStar(k + 1, 0.55 + k * 0.14);
+      for (let k = 0; k < Math.min(3, Math.max(1, names.length + packs.length)); k++) sndStar(k + 1, 0.55 + k * 0.14);
       clearTimeout(this._luT);
       this._luT = setTimeout(close, 7200);
     },
@@ -377,7 +392,11 @@ export function createUI() {
       root.setAttribute('lang', 'de');
       if (!d) { root.innerHTML = ''; return; }
       const wishes = d.wishes.length ? d.wishes.map((w) => `<span class="sw ${w.ok ? 'ok' : 'miss'}" title="${w.name}">${w.icon}<i>${w.ok ? ICON.check : ICON.close}</i></span>`).join('') : '';
-      const opts = d.options.map((o, k) => `<button class="so${o.sel ? ' sel' : ''}${o.locked ? ' locked' : ''}" data-k="${k}"><img src="${o.thumb}" alt=""><b>${rich(o.name)}</b><small>${o.locked ? `${ICON.lock}${o.cost}` : o.sub}</small></button>`).join('');
+      const opts = d.options.map((o, k) => {
+        const badge = o.gated ? `<span class="so-lvl">Stufe ${o.minLevel}</span>` : '';
+        const sub = o.locked ? (o.gated ? `${ICON.lock}` : `${ICON.lock}${o.cost}`) : o.sub;
+        return `<button class="so${o.sel ? ' sel' : ''}${o.locked ? ' locked' : ''}${o.gated ? ' gated' : ''}" data-k="${k}"><img src="${o.thumb}" alt=""><b>${rich(o.name)}</b>${badge}<small>${sub}</small></button>`;
+      }).join('');
       root.innerHTML = `<div class="st-strip ticket"><span class="st-av" style="${avatarStyle(d.customer)}"></span>`
         + `<b class="st-name">${rich(d.customer)}</b>${d.mood ? `<span class="st-mood">${d.mood}</span>` : ''}${d.seq ? `<span class="st-seq">${d.seq}</span>` : ''}`
         + (wishes ? `<div class="st-wishes">${wishes}</div>` : '')

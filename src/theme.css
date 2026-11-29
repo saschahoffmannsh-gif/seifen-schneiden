@@ -705,6 +705,9 @@ body.landscape #station { position: fixed; left: 12px; bottom: calc(var(--sa-bot
 .so .coin { width: 11px; height: 11px; }
 .so.sel { border-color: #f6a91a; background: #fff8dc; box-shadow: 0 0 0 3px #ffd43b, 0 3px 0 var(--ol-a); }
 .so.locked img { filter: grayscale(.6) opacity(.65); }
+.so-lvl { font: 700 8.5px/1 var(--f-body); color: #fff; background: var(--ol); border-radius: 999px; padding: 2px 5px; margin-top: -1px; letter-spacing: .02em; }
+.so.gated { position: relative; }
+.pkg-lvl { font: 700 11px var(--f-body); color: var(--ol); }
 .st-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 4px; border-radius: 16px; background: #fffdf6; border: 3px solid var(--ol); box-shadow: 0 3px 0 var(--ol-a); }
 .st-tile { min-height: 44px; border-radius: 12px; border: 2.5px solid var(--ol); display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 5px; padding: 0 4px; font: 400 13px/1 var(--f-display); color: var(--ol); box-shadow: 0 2px 0 var(--ol-a); transition: transform .12s var(--ease); }
 .st-tile svg { width: 22px; height: 22px; flex: none; }
@@ -846,6 +849,11 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
   border: 2px solid var(--ol); box-shadow: inset 0 2px 0 rgba(255,255,255,.45);
 }
 #lu-sorts .lu-sort b { font: 400 20px/1.1 var(--f-display); color: var(--ol); letter-spacing: .02em; }
+#lu-sorts .lu-sort small { font: 600 11px var(--f-body); color: var(--ink-3); margin-left: auto; }
+#lu-sorts .lu-sw.lu-pkg {
+  background: linear-gradient(135deg, #f7e08a, #c8902a);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.55);
+}
 @keyframes luSortIn {
   0% { transform: translateX(-12px) scale(.86); opacity: 0; }
   100% { transform: none; opacity: 1; }

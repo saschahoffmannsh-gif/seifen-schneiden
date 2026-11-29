@@ -96,3 +96,32 @@ Auf 360 px bleibt der Lohn in der Pack-Leiste vollständig lesbar (z. B. „41�
 Nach dem Abschicken bleibt die leere Schale unsichtbar, solange die Bewertungskarte oben liegt; sie kommt erst wieder, wenn die Küche öffnet (`toShelf`).
 
 Der Abflug-Wisch bleibt etwa eine Sekunde sichtbar (vorher 0,55 s), mit etwas längerem Nachglühen, damit die Streifen klar zu lesen sind.
+
+## SS-30 – Metalldosen und Premium-Verpackung (Schritt 1)
+
+Neue Behälter und Schachteln, sichtbar in der Pack-Leiste (auch gesperrt, mit Schloss und Stufen-Abzeichen). Sie werden ab der angegebenen Stufe kaufbar; der Münzpreis bleibt. Die Stufenfeier nennt neu kaufbare Verpackungen zusätzlich zu neuen Seifensorten.
+
+Metalldosen (PBR, Umgebungsreflexion, Schraub- oder Pressdeckel mit metallischem Clink):
+
+| Id | Name | Form | Deckel | Stufe | Preis | Aufpreis | Sterne |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| dose | Blechdose | rund | Schraub | 4 | 450 | +25 | +¼ |
+| dose-kupfer | Kupferdose | rund | Schraub | 5 | 580 | +30 | +¼ |
+| dose-gold | Golddose | rund | Schraub | 6 | 720 | +36 | +½ |
+| dose-gold-eckig | Golddose eckig | eckig | Press | 7 | 780 | +38 | +½ |
+| dose-emaille | Emaille-Dose | rund | Press | 8 | 840 | +42 | +½ |
+| dose-emaille-eckig | Emaille-Dose eckig | eckig | Press | 9 | 900 | +44 | +½ |
+| dose-apotheke | Apotheke | rund | Schraub | 10 | 980 | +48 | +½ |
+
+Premium-Schachteln (Preisstufen wie die bestehenden Kartons inkl. Schwarz & Gold):
+
+| Id | Name | Stufe | Preis | Aufpreis | Sterne |
+| --- | --- | --- | --- | --- | --- |
+| wachs | Kraft mit Siegel | 4 | 240 | +14 | – |
+| stroh | Kiste mit Stroh | 4 | 320 | +18 | – |
+| samt | Samt-Schachtel | 6 | 660 | +34 | +½ |
+| vitrine | Schaufenster | 7 | 740 | +37 | +¼ |
+
+2 Seifen liegen gestapelt (vordere Lippe, erste Seife sichtbar), 3–4 hochkant in einer Reihe – auch in Dosen und im Schaufenster. Runde Sammeldosen für 3–4 sind als Stadium geformt.
+
+Bewertung (SS-27 unverändert in Mischung, Schleife und Tempo): Premium-Verpackung kann zusätzlich +¼ oder +½ Stern geben, gedeckelt bei 5. Der Lohn bleibt `Seifenpreise + bonus × Seifen + Deko`.

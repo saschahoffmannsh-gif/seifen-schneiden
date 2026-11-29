@@ -115,6 +115,35 @@ export function sndLid() {
   noise({ type: 'lowpass', f: 900, f2: 250, gain: 0.04, a: 0.01, d: 0.1 });
   sndCardboard(0.9, 0.015);
 }
+/** Metalldeckel: Pressen = kurzer heller Clink; Schrauben = kurzes Gewinde, dann Clink. */
+function tinClink(t, k = 1, ring = 0.28) {
+  const t0 = ctx.currentTime + t;
+  noise({ t, type: 'highpass', f: 2400, q: 0.8, gain: 0.03 * k, a: 0.0008, d: 0.012 });
+  const f0 = 1180 * (0.97 + Math.random() * 0.06);
+  const ratios = [[1, 1], [1.47, 0.62], [2.15, 0.38], [2.92, 0.2]];
+  for (const [r, amp] of ratios) {
+    const o = ctx.createOscillator(); o.frequency.value = f0 * r;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.03 * k * amp, t0 + 0.0012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.0012 + ring * (0.7 + amp * 0.5));
+    o.connect(g); g.connect(bright || bus); o.start(t0); o.stop(t0 + ring + 0.05);
+  }
+  modes([[620, 0.08], [980, 0.06, 0.5]], { t, gain: 0.012 * k });
+}
+export function sndMetalTick() {
+  if (!ctx) return;
+  tinClink(0, 0.28, 0.09);
+}
+export function sndMetalLid(kind = 'press') {
+  if (!ctx) return;
+  if (kind === 'screw') {
+    noise({ type: 'bandpass', f: 1600, f2: 700, q: 1.1, gain: 0.028, a: 0.012, d: 0.09, lp: 4500 });
+    tinClink(0.04, 1, 0.32);
+  } else {
+    noise({ type: 'lowpass', f: 1400, f2: 400, gain: 0.03, a: 0.004, d: 0.05 });
+    tinClink(0, 1.1, 0.3);
+  }
+}
 /** Stoff/Band/Blüten: weiches, kurzes Rascheln. */
 export function sndFabric() {
   if (!ctx) return;

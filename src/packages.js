@@ -24,6 +24,10 @@ import { makeBlobTexture, rng } from './setting/textures.js';
 import { makePackageAtlas, ATLAS_COLS } from './setting/packageTextures.js';
 import { TOP_SHELF, SHELF_Z, TABLE_Y } from './setting/wall.js';
 import { PACKAGE_TYPES } from './decor.js';
+import {
+  tinRoundGeos, tinRoundLid, tinBoxGeos, tinBoxLid, tinStadiumGeos, tinStadiumLid,
+  windowLidGeos, windowGlassMaterial, makeStrawMesh, tinAtlasMaterial, MULTI_SHAPES,
+} from './tins.js';
 
 // Maße auf dem Tisch: passt knapp um die Seife (0.85 x 0.31 x 0.56)
 export const PKG = { w: 0.95, h: 0.34, d: 0.65, wall: 0.025, lidH: 0.1, lidOver: 0.07, lidPad: 0.025, r: 0.5 };
@@ -33,7 +37,7 @@ const N = PACKAGE_TYPES.length;
 export const SHADOW_SOAP = N, SHADOW_LID = N + 1;
 const HEX_R = 0.58, HEART_W = 1.35;
 // wie die Seife je Form im Päckchen liegt (Skalierung, Versatz nach hinten)
-const FIT = { box: { s: 1, dz: 0 }, round: { s: 0.9, dz: 0 }, hex: { s: 0.92, dz: 0 }, heart: { s: 0.75, dz: -0.107 } };
+const FIT = { box: { s: 1, dz: 0 }, round: { s: 0.9, dz: 0 }, hex: { s: 0.92, dz: 0 }, heart: { s: 0.75, dz: -0.107 }, tin: { s: 0.88, dz: 0 }, tinbox: { s: 1, dz: 0 }, window: { s: 1, dz: 0 } };
 
 // SS-17: kompakte Sammel-Schachteln für 2, 3 und 4 Seifen (nur eckige Sorten).
 //  'stack': flach liegend übereinander (höhere Schachtel), 'row': hochkant auf der langen Kante nebeneinander
@@ -266,6 +270,62 @@ export class Packages {
       }
       FAM['box' + n] = entry;
     }
+
+    // SS-30 Metalldosen + Schaufenster (eigene Familien, Multi-Größen wie die Schachteln)
+    const T = (lid, repx, extra, wrapY = false) => tinAtlasMaterial(atlas, rows, lid, repx, extra, atlasFx, wrapY);
+    const capBT = T(false, 1, { side: THREE.DoubleSide }), capLT = T(true, 1);
+    const t1 = tinRoundGeos({ R, H: h });
+    FAM.tin = {
+      body: t1.body, lid: tinRoundLid(R, lidH),
+      mB: T(false, 3, { side: THREE.DoubleSide }), mL: T(true, 3),
+      foot: [2 * R, 2 * R], tissue: FAM.round.tissue,
+    };
+    const tb1 = tinBoxGeos({ W: w, H: h, D: d });
+    FAM.tinbox = {
+      body: planarUV(tb1.body, w, h, d), lid: planarUV(tinBoxLid(w, d, lidH, lidPad), w + 2 * lidPad, lidH, d + 2 * lidPad),
+      mB: T(false, 1), mL: T(true, 1), foot: [w, d], tissue: FAM.box.tissue,
+    };
+    const w1 = windowLidGeos({ W: w, D: d, lidH, pad: lidPad });
+    FAM.window = {
+      body: boxBody.clone(), lid: planarUV(w1.lid, w + 2 * lidPad, lidH, d + 2 * lidPad),
+      mB: A(false, 1), mL: A(true, 1), foot: [w, d], tissue: FAM.box.tissue, glassGeo: w1.glass,
+    };
+    for (const [n, L] of Object.entries(MULTI)) {
+      const W = L.w, D = L.d, H = L.h;
+      const lipH = L.mode === 'stack' ? PKG.wall + SOAP_T * L.s * 0.58 : 0;
+      if (L.mode === 'stack') {
+        const Rt = Math.max(W, D) / 2 + 0.04;
+        const tg = tinRoundGeos({ R: Rt, H, lipH });
+        FAM['tin' + n] = {
+          body: tg.body, lid: tinRoundLid(Rt, lidH), front: tg.front,
+          mB: T(false, 3, { side: THREE.DoubleSide }), mL: T(true, 3),
+          foot: [2 * Rt, 2 * Rt], h: H, tissue: FAM.round.tissue, members: 'tin', multi: +n,
+        };
+      } else {
+        const sg = tinStadiumGeos({ W, H, D });
+        FAM['tin' + n] = {
+          body: planarUV(sg.body, w, h, d), lid: planarUV(tinStadiumLid(W, D, lidH, lidPad), w + 2 * lidPad, lidH, d + 2 * lidPad),
+          mB: T(false, 1, { side: THREE.DoubleSide }, true), mL: T(true, 1, {}, true),
+          foot: [W, D], h: H, tissue: FAM.round.tissue, members: 'tin', multi: +n,
+        };
+      }
+      const tbg = tinBoxGeos({ W, H, D, lipH });
+      const tbEntry = {
+        body: planarUV(tbg.body, w, h, d), lid: planarUV(tinBoxLid(W, D, lidH, lidPad), w + 2 * lidPad, lidH, d + 2 * lidPad),
+        mB: T(false, 1, {}, true), mL: T(true, 1, {}, true),
+        foot: [W, D], h: H, tissue: FAM.box.tissue, members: 'tinbox', multi: +n,
+      };
+      if (tbg.front) tbEntry.front = planarUV(tbg.front, w, h, d);
+      FAM['tinbox' + n] = tbEntry;
+      const wL = windowLidGeos({ W, D, lidH, pad: lidPad });
+      const wEntry = {
+        body: FAM['box' + n].body.clone(), lid: planarUV(wL.lid, w + 2 * lidPad, lidH, d + 2 * lidPad),
+        mB: A(false, 1, {}, true), mL: A(true, 1, {}, true),
+        foot: [W, D], h: H, tissue: FAM.box.tissue, members: 'window', multi: +n, glassGeo: wL.glass,
+      };
+      if (FAM['box' + n].front) wEntry.front = FAM['box' + n].front.clone();
+      FAM['window' + n] = wEntry;
+    }
     this.fams = FAM;
     for (const [key, f] of Object.entries(FAM)) {
       const members = this.types.filter((x) => x.shape === (f.members || key));
@@ -307,8 +367,9 @@ export class Packages {
       const f = FAM[ty.shape];
       const sl = { type: ty, fam: f, base: f, inst: f.used++, bow: -1, fit: FIT[ty.shape] };
       f.body.attributes.aTile.array[sl.inst] = i; f.lid.attributes.aTile.array[sl.inst] = i;
-      if (ty.shape === 'box') for (const n of Object.keys(MULTI)) {
-        const m = FAM['box' + n];
+      if (MULTI_SHAPES.has(ty.shape)) for (const n of Object.keys(MULTI)) {
+        const m = FAM[ty.shape + n];
+        if (!m) continue;
         m.body.attributes.aTile.array[sl.inst] = i; m.lid.attributes.aTile.array[sl.inst] = i;
         if (m.front) m.front.attributes.aTile.array[sl.inst] = i;
       }
@@ -327,6 +388,12 @@ export class Packages {
       scene.add(m);
     }
     scene.add(this.tissue);
+    this.straw = makeStrawMesh();
+    scene.add(this.straw);
+    this.glass = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.28), windowGlassMaterial());
+    this.glass.visible = false;
+    this.glass.matrixAutoUpdate = false;
+    scene.add(this.glass);
     // Deko-Inhalt folgt dem gewählten Päckchen (Schachtel-Raum) bzw. seinem Deckel
     this.content = new THREE.Group(); this.lidContent = new THREE.Group();
     for (const g of [this.content, this.lidContent]) { g.matrixAutoUpdate = false; g.visible = false; scene.add(g); }
@@ -363,11 +430,11 @@ export class Packages {
   lidTop(i) { return this.types[i].shape === 'heart' ? PKG.lidH + 0.024 : PKG.lidH; }
 
   /** Darf Sorte i für n Seifen genommen werden? (Sammel-Schachteln nur eckig) */
-  fitsCount(i, n) { return n <= 1 || this.types[i].shape === 'box'; }
+  fitsCount(i, n) { return n <= 1 || MULTI_SHAPES.has(this.types[i].shape); }
   /** Sorte i als Schachtel für n Seifen (1 = normale Größe). Wechselt die Geometrie-Familie der Sorte. */
   useSize(i, n) {
     const sl = this.slots[i];
-    const want = n > 1 && sl.type.shape === 'box' ? this.fams['box' + n] : sl.base;
+    const want = n > 1 && MULTI_SHAPES.has(sl.type.shape) ? this.fams[sl.type.shape + n] : sl.base;
     if (sl.fam === want) return;
     const old = sl.fam;
     old.bodyMesh.setMatrixAt(sl.inst, _zero); old.lidMesh.setMatrixAt(sl.inst, _zero);
@@ -407,9 +474,12 @@ export class Packages {
     // Seidenpapier-Knäuel entfernt (wirkte wie Füllpapier, sah nicht gut aus) – Mesh bleibt unsichtbar
     this.tissue.visible = false;
     this.content.visible = this.lidContent.visible = i >= 0;
-    if (i < 0) return;
+    if (i < 0) { this.straw.visible = false; this.glass.visible = false; return; }
     this.tissue.geometry = this.slots[i].fam.tissue;
     this.tissue.material.color.set(this.types[i].tissue || '#ffffff');
+    this.straw.visible = this.types[i].fill === 'straw';
+    if (!this.straw.visible) this.straw.matrix.identity();
+    if (this.types[i].shape !== 'window') this.glass.visible = false;
   }
 
   /** Schachtel i: Unterkante bei pos, Drehung um y, Skalierung. */
@@ -422,6 +492,7 @@ export class Packages {
     if (i === this.active) {
       this.tissue.matrix.copy(_m); this.tissue.matrixWorldNeedsUpdate = true;
       this.content.matrix.copy(_m); this.content.matrixWorldNeedsUpdate = true;
+      if (this.straw.visible) { this.straw.matrix.copy(_m); this.straw.matrixWorldNeedsUpdate = true; }
     }
   }
   /** Vorderwand oben: zu = sichtbar, offen (Deckel ab) = unsichtbar, damit die Seife zu sehen ist. */
@@ -451,7 +522,18 @@ export class Packages {
       else this.bow.setMatrixAt(sl.bow, _m2.multiplyMatrices(_m, this.bowOffset));
       this.bow.instanceMatrix.needsUpdate = true;
     }
-    if (i === this.active) { this.lidContent.matrix.copy(_m); this.lidContent.matrixWorldNeedsUpdate = true; }
+    if (i === this.active) {
+      this.lidContent.matrix.copy(_m); this.lidContent.matrixWorldNeedsUpdate = true;
+      this._syncGlass(i, _m);
+    }
+  }
+  _syncGlass(i, lidM) {
+    const sl = this.slots[i];
+    if (!sl || sl.type.shape !== 'window' || i !== this.active) { this.glass.visible = false; return; }
+    const geo = sl.fam.glassGeo;
+    if (geo && this.glass.geometry !== geo) this.glass.geometry = geo;
+    this.glass.visible = true;
+    this.glass.matrix.copy(lidM); this.glass.matrixWorldNeedsUpdate = true;
   }
   /** Höhe der Deckel-Unterkante über der Schachtel-Unterkante, wenn geschlossen. */
   get lidY() { return this.lidYOf(this.active); }
@@ -515,7 +597,7 @@ export class Packages {
     if (n > 1) {
       if (this.thumbsN[n]) return this.thumbsN[n];
       const keepT = this.thumbs;
-      this.slots.forEach((sl) => { sl.thumbFam = sl.type.shape === 'box' ? this.fams['box' + n] : sl.base; });
+      this.slots.forEach((sl) => { sl.thumbFam = (n > 1 && MULTI_SHAPES.has(sl.type.shape)) ? this.fams[sl.type.shape + n] : sl.base; });
       this.thumbs = null;
       const res = this.makeThumbs(renderer, 1);
       this.slots.forEach((sl) => { sl.thumbFam = null; });

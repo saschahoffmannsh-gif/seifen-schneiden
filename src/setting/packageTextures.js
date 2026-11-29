@@ -70,7 +70,44 @@ function dots(g, x, y, S, step, r, color) {
 
 // Glanz je Sorte (0 = mattes Papier … 1 = Lack); teurere Sorten glänzen. Kanal G der Effekt-Maske.
 export const PKG_GLOSS = { candy: 0.7, rosa: 0.6, mint: 0.45, aquarell: 0.3, terrazzo: 0.45, marmor: 0.85, weihnacht: 0.55, blumen: 0.4, hut: 0.45,
-  furoshiki: 0.5, wabe: 0.6, noir: 0.9, sterne: 0.7, herz: 0.9, dose: 0.6 };
+  furoshiki: 0.5, wabe: 0.6, noir: 0.9, sterne: 0.7, herz: 0.9, dose: 0.15,
+  wachs: 0.2, stroh: 0.2, samt: 0.12, vitrine: 0.55,
+  'dose-kupfer': 0.15, 'dose-gold': 0.2, 'dose-gold-eckig': 0.2,
+  'dose-emaille': 0.55, 'dose-emaille-eckig': 0.55, 'dose-apotheke': 0.35 };
+
+
+function metalFill(g, F, x, y, S, stops) {
+  const gr = g.createLinearGradient(x, y, x + S, y + S);
+  for (const [k, c] of stops) gr.addColorStop(k, c);
+  g.fillStyle = gr; g.fillRect(x, y, S, S);
+  if (F) { F.fillStyle = '#ff0000'; F.fillRect(x, y, S, S); }
+}
+function enamelFill(g, F, x, y, S, color) {
+  g.fillStyle = color; g.fillRect(x, y, S, S);
+  if (F) { F.fillStyle = '#00aa00'; F.fillRect(x, y, S, S); }
+}
+function embossRings(g, x, y, S, n = 3) {
+  const cx = x + S / 2, cy = y + S / 2;
+  g.save(); g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 2.2;
+  for (let i = 1; i <= n; i++) { g.beginPath(); g.arc(cx, cy, S * (0.18 + i * 0.1), 0, 6.283); g.stroke(); }
+  g.strokeStyle = 'rgba(40,25,10,0.18)'; g.lineWidth = 1.4;
+  for (let i = 1; i <= n; i++) { g.beginPath(); g.arc(cx, cy, S * (0.18 + i * 0.1) - 1.6, 0, 6.283); g.stroke(); }
+  g.restore();
+}
+function floralSpray(g, x, y, S, seed, pal) {
+  const r = rng(seed);
+  for (let i = 0; i < 14; i++) {
+    const fx = x + (0.12 + r() * 0.76) * S, fy = y + (0.12 + r() * 0.76) * S, s = 7 + r() * 9;
+    g.fillStyle = '#3a9a5c';
+    for (const a of [0.4, 2.2, 4.0]) { g.beginPath(); g.ellipse(fx + Math.cos(a) * s * 1.3, fy + Math.sin(a) * s * 1.3, s * 0.55, s * 0.22, a, 0, 6.283); g.fill(); }
+    g.fillStyle = pal[i % pal.length];
+    for (let p = 0; p < 6; p++) { const a = p / 6 * 6.283 + r(); g.beginPath(); g.arc(fx + Math.cos(a) * s * 0.45, fy + Math.sin(a) * s * 0.45, s * 0.38, 0, 6.283); g.fill(); }
+    g.fillStyle = '#ffe38a'; g.beginPath(); g.arc(fx, fy, s * 0.2, 0, 6.283); g.fill();
+  }
+}
+function metalRim(g, F, x, y, S, w = 10) {
+  gold(g, F, x, y, S, (c) => { c.rect(x + 3, y + 3, S - 6, S - 6); }, w);
+}
 
 // Jede Sorte: draw(g, x0, y0, S, isLid, F). Steigerung nach Preis: Basis-Kartons schlicht, teure satt, kontrastreich, mit Goldfolie.
 // Bewusst KEINE gemalten Bänder/Schleifen (Schleife ist nur das freiwillige Extra des Spielers).
@@ -231,13 +268,107 @@ const DESIGNS = {
     }
     goldFrame(g, F, x, y, S, 6, 5);
   },
-  dose(g, x, y, S, lid) {
-    // (bestehende Blechdose, unverändert – echte Metalldosen als eigene Behälterart kommen später)
-    const gr = g.createLinearGradient(x, y, x + S, y);
-    gr.addColorStop(0, '#5f8f8a'); gr.addColorStop(0.35, '#a8d0c9'); gr.addColorStop(0.6, '#6f9e98'); gr.addColorStop(1, '#4e7a75');
+  dose(g, x, y, S, lid, F) {
+    metalFill(g, F, x, y, S, [[0, '#f2f5f8'], [0.35, '#ffffff'], [0.55, '#c5ced6'], [0.8, '#eef2f5'], [1, '#d0d7de']]);
+    if (lid) { embossRings(g, x, y, S, 3); g.fillStyle = 'rgba(40,50,60,0.35)'; g.font = `600 36px ${SERIF}`; g.textAlign = 'center'; g.fillText('ZINN', x + S / 2, y + S * 0.54); }
+    else { g.fillStyle = 'rgba(30,40,50,0.25)'; g.fillRect(x, y + S * 0.38, S, 8); g.fillRect(x, y + S * 0.62, S, 8); }
+    metalRim(g, F, x, y, S, 8);
+  },
+  'dose-kupfer'(g, x, y, S, lid, F) {
+    metalFill(g, F, x, y, S, [[0, '#f3c4a0'], [0.3, '#ffd8b8'], [0.5, '#d4894c'], [0.75, '#b56a32'], [1, '#e8a06a']]);
+    if (lid) embossRings(g, x, y, S, 2);
+    metalRim(g, F, x, y, S, 8);
+  },
+  'dose-gold'(g, x, y, S, lid, F) {
+    metalFill(g, F, x, y, S, [[0, '#ffe9a0'], [0.3, '#fff6c8'], [0.5, '#e8c04a'], [0.75, '#d4a030'], [1, '#ffe08a']]);
+    if (lid) {
+      embossRings(g, x, y, S, 3);
+      gold(g, F, x, y, S, (c) => star(c, x + S / 2, y + S / 2, S * 0.16));
+    }
+    metalRim(g, F, x, y, S, 9);
+  },
+  'dose-gold-eckig'(g, x, y, S, lid, F) {
+    DESIGNS['dose-gold'](g, x, y, S, lid, F);
+    goldFrame(g, F, x, y, S, 16, 3);
+  },
+  'dose-emaille'(g, x, y, S, lid, F) {
+    enamelFill(g, F, x, y, S, lid ? '#f4c9d6' : '#ead7c0');
+    floralSpray(g, x, y, S, lid ? 201 : 202, ['#e85a7a', '#f2a0b4', '#fff1f4', '#d46ea8']);
+    metalRim(g, F, x, y, S, 12);
+  },
+  'dose-emaille-eckig'(g, x, y, S, lid, F) {
+    enamelFill(g, F, x, y, S, lid ? '#cfe6f2' : '#e8dcc8');
+    floralSpray(g, x, y, S, lid ? 221 : 222, ['#5aa8d4', '#f7b3c8', '#fff8e8', '#8ecf9a']);
+    metalRim(g, F, x, y, S, 12);
+    goldFrame(g, F, x, y, S, 18, 3);
+  },
+  'dose-apotheke'(g, x, y, S, lid, F) {
+    enamelFill(g, F, x, y, S, '#f3ead4');
+    g.fillStyle = '#3c2a18';
+    g.strokeStyle = '#3c2a18'; g.lineWidth = 2;
+    const cx = x + S / 2, cy = y + S / 2;
+    g.beginPath(); g.ellipse(cx, cy, S * 0.32, S * 0.38, 0, 0, 6.283); g.stroke();
+    g.font = `600 22px ${SERIF}`; g.textAlign = 'center';
+    if (lid) {
+      g.fillText('SAVON', cx, cy - 8);
+      g.font = `italic 500 16px ${SERIF}`;
+      g.fillText('APOTHEKE', cx, cy + 16);
+    } else {
+      g.font = `600 18px ${SERIF}`; g.fillText('N° 14', cx, cy + 6);
+    }
+    floralSpray(g, x, y, S, lid ? 241 : 242, ['#7a3a3a', '#c4a35a', '#5a6a3a']);
+    metalRim(g, F, x, y, S, 10);
+  },
+  wachs(g, x, y, S, lid, F) {
+    DESIGNS.kraft(g, x, y, S, lid);
+    // rotes Wachssiegel (Deckel)
+    if (lid) {
+      const cx = x + S * 0.72, cy = y + S * 0.72, R = S * 0.16;
+      const gr = g.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, R);
+      gr.addColorStop(0, '#e04545'); gr.addColorStop(0.6, '#b01c2a'); gr.addColorStop(1, '#7a1018');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 6.283); g.fill();
+      g.fillStyle = 'rgba(255,200,160,0.35)'; g.beginPath(); g.arc(cx - 4, cy - 5, R * 0.35, 0, 6.283); g.fill();
+      g.fillStyle = '#6a0c14'; g.font = `700 22px ${SERIF}`; g.textAlign = 'center'; g.fillText('S', cx, cy + 8);
+    }
+  },
+  stroh(g, x, y, S, lid) {
+    g.fillStyle = '#c9954a'; g.fillRect(x, y, S, S);
+    // Bretter
+    g.strokeStyle = 'rgba(80,45,15,0.45)'; g.lineWidth = 6;
+    for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(x + i * S / 5, y); g.lineTo(x + i * S / 5, y + S); g.stroke(); }
+    fibres(g, x, y, S, lid ? 71 : 70, 'rgba(90,50,15,0.25)', 'rgba(255,220,150,0.25)', 700);
+    // Strohhalme
+    const r = rng(lid ? 73 : 74);
+    for (let i = 0; i < 40; i++) {
+      g.strokeStyle = r() < 0.5 ? '#e8d36a' : '#c9a84a'; g.lineWidth = 1.4 + r();
+      const sx = x + r() * S, sy = y + r() * S, a = r() * Math.PI;
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a) * 18, sy + Math.sin(a) * 18); g.stroke();
+    }
+  },
+  samt(g, x, y, S, lid, F) {
+    const gr = g.createLinearGradient(x, y, x + S, y + S);
+    gr.addColorStop(0, '#6a1430'); gr.addColorStop(0.5, '#4a0c22'); gr.addColorStop(1, '#2a0814');
     g.fillStyle = gr; g.fillRect(x, y, S, S);
-    g.fillStyle = 'rgba(255,255,255,0.8)'; for (let i = 0; i < S; i += 24) g.fillRect(x + i, y, 4, S);
-    if (!lid) { g.fillStyle = '#f3e9d3'; g.fillRect(x, y + S * 0.3, S, S * 0.4); g.fillStyle = '#7a4a2a'; g.font = `600 26px ${SERIF}`; g.textAlign = 'center'; g.fillText('SAVON', x + S / 2, y + S / 2 + 9); }
+    const r = rng(lid ? 81 : 82);
+    for (let i = 0; i < 1800; i++) {
+      g.fillStyle = r() < 0.5 ? 'rgba(255,180,200,0.07)' : 'rgba(20,0,8,0.1)';
+      g.fillRect(x + r() * S, y + r() * S, 1 + r() * 2, 1);
+    }
+    goldFrame(g, F, x, y, S, 10, 6);
+    goldFrame(g, F, x, y, S, 22, 2);
+    if (lid) gold(g, F, x, y, S, (c) => { c.arc(x + S / 2, y + S * 0.78, 10, 0, 6.283); });
+  },
+  vitrine(g, x, y, S, lid, F) {
+    g.fillStyle = '#f7f1e6'; g.fillRect(x, y, S, S);
+    fibres(g, x, y, S, 15, 'rgba(120,100,80,0.06)', 'rgba(255,255,255,0.3)', 280);
+    goldFrame(g, F, x, y, S, 8, 7);
+    if (lid) {
+      const ix = x + S * 0.18, iy = y + S * 0.18, iw = S * 0.64, ih = S * 0.64;
+      const gl = g.createLinearGradient(ix, iy, ix + iw, iy + ih);
+      gl.addColorStop(0, 'rgba(210,230,245,0.85)'); gl.addColorStop(0.45, 'rgba(255,255,255,0.35)'); gl.addColorStop(1, 'rgba(180,210,230,0.7)');
+      g.fillStyle = gl; g.beginPath(); g.roundRect(ix, iy, iw, ih, 8); g.fill();
+      gold(g, F, x, y, S, (c) => { c.roundRect(ix, iy, iw, ih, 8); }, 5);
+    }
   },
   hut(g, x, y, S, lid, F) {
     // Hutschachtel: kräftiges Violett mit weißen Blümchen, Goldrand
