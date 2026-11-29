@@ -159,3 +159,10 @@ Geduld-Skalierung: gemütlich ×1,15, eilig ×0,88, Eilbestellung zusätzlich ×
 ### Tagesziele
 
 Jeden lokalen Kalendertag drei Ziele (bestimmt aus dem Datum, passend zu Stufe und erledigten Aufträgen), z. B. „Verschicke 3 Bestellungen“, „1× Perfekt“, „Benutze eine Metalldose“. Anzeige im Hauptmenü mit Fortschritt. Bei Abschluss: Münzen und Erfahrung, kurze Feier. Reset um Mitternacht der Gerätezeit, gespeichert in `seifen-save-v1`.
+
+## SS-32 – PWA (Home-Bildschirm)
+
+Die Web-App lässt sich auf dem Home-Bildschirm installieren (iPhone: Safari → Teilen → Zum Home-Bildschirm). Name „Soap Shop“, Darstellung `standalone`, Theme-Farbe `#ffd9ea` (wie der Seitenhintergrund). Icons stammen aus der Küchen-Grafik (Messer und Seifenwürfel) auf dem rosa Spielhintergrund: `apple-touch-icon` 180×180, dazu 192/512 (any) und maskable 192/512 (Motiv in der sicheren 80-%-Zone).
+
+Service Worker (`sw.js`, erzeugt beim Build): precacht alle Dist-Dateien inklusive Three-Chunk, Texturen, Fonts und WebP. Die Cache-ID ist ein Hash über den gesamten Build – ein neues Deploy aktiviert einen neuen Worker, löscht alte Caches und bleibt nicht auf einem veralteten Stand hängen. `sw.js` selbst wird nicht gecacht. Speicherstand bleibt in `localStorage` (`seifen-save-v1`) und wird vom Worker nicht angefasst. Basis-Pfad `/seifen-schneiden/` (relative URLs, Vite `base: './'`).
+

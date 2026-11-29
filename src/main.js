@@ -152,3 +152,13 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
+
+// PWA: Service Worker nur im Produktions-Build, nicht im Vite-Dev-Server.
+// Neues Deploy schreibt ein neues sw.js (Versions-Hash) – der alte Cache wird beim Aktivieren verworfen.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const swUrl = new URL('sw.js', document.baseURI);
+    const scope = new URL('./', document.baseURI).href;
+    navigator.serviceWorker.register(swUrl, { scope }).catch(() => {});
+  });
+}
