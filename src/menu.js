@@ -2,6 +2,7 @@
 // Sammlung (wie viel schon freigeschaltet ist) und Pause-Menü über den Knopf oben links.
 // Hinter dem Startbildschirm laufen 3D-Seifen (startscene.js) – nur solange er offen ist.
 import { ICON, rich } from './icons.js';
+import { moodHtml } from './ui.js';
 import { sound } from './sound.js';
 import { save } from './save.js';
 import { progressInfo } from './progress.js';
@@ -253,8 +254,10 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
         + `<div class="oc-chip"><i class="bar"></i>${items.length > 1 ? `Seife ${k + 1}` : '1 Seife'}</div></div>`;
     }).join('');
     const live = st.active === o;
+    const g = typeof window !== 'undefined' && window.__game;
+    const mood = live && g && g.order === o && g.patienceInfo ? `<div class="oc-mood">${moodHtml(g.patienceInfo())}</div>` : '';
     return `<button class="ord-card ${CARD_COLORS[i % CARD_COLORS.length]}${live ? ' live' : ''}${!live && !st.canAccept ? ' wait' : ''}" data-i="${i}">`
-      + `<div class="oc-who"><span class="oc-av" style="${avatarStyle(o.customer)}"></span><b>${rich(o.customer)}</b></div>`
+      + `<div class="oc-who"><span class="oc-av" style="${avatarStyle(o.customer)}"></span><b>${rich(o.customer)}</b>${mood}</div>`
       + `<div class="oc-slots n${Math.min(items.length, 2)}">${slots}</div>`
       + `<div class="oc-reward"><small>bis</small>${ICON.coin}<b>${Math.round((o.total || o.reward) * 1.25)}</b></div>`
       + (live ? '<div class="oc-badge">Läuft gerade</div>' : '') + '</button>';

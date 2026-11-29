@@ -410,6 +410,14 @@ export function sndUnlock() {
   sndStar(4, 0.14);
 }
 
+/** Kurzes, helles Glöckchen, wenn die Mischung im engen Toleranzband liegt. */
+export function sndPerfect() {
+  if (!ctx) return;
+  sndStar(3, 0);
+  sndStar(4, 0.09);
+}
+
+
 // ---------- optionale, leise Hintergrundmusik (prozedural, aus von Haus aus) ----------
 let mus = null;
 

@@ -1,0 +1,67 @@
+# SS-27 – Herausforderung: Genauigkeit, Geduld, Bewertung
+
+Sterne sollen zählen, ohne dass Gelegenheitsspieler gestresst oder ungerecht behandelt werden. Der erste Auftrag (Vanille 60 % · Erdbeere 40 %) bleibt mit normaler Sorgfalt bei 4–5 Sternen. Stash „abgebrochen: langsameres Schneiden“ nicht angewendet. SS-26 (Ton, Haptik, Effekte) bleibt; bei „Perfekt!“ gibt es ein Glöckchen und Funkeln.
+
+Die Formeln stehen in `src/challenge.js`.
+
+## Genauigkeit der Mischung
+
+Anteile sind Prozent der Form (eine Scheibe = 10 %). Zu viel einer Sorte zählt genauso wie zu wenig; fremde Sorten zählen ohne Toleranz voll.
+
+Toleranz je Spielerstufe *L* (1…17), linear:
+
+- weiches Band: `soft = 12 − 8 × (L−1)/16`  (12 auf Stufe 1, 4 auf Stufe 17)
+- enges Band: `tight = 6 − 4 × (L−1)/16`  (6 auf Stufe 1, 2 auf Stufe 17)
+
+Je Rezept-Sorte: `Strafe += max(0, |Ist − Soll| − soft)`.
+
+`Genauigkeit = clamp(0, 100 − Summe der Strafen − fremde Sorten, 100)`.
+
+Die Füllung steckt schon in den Sortenanteilen (Summe = Füllungsgrad) und wird nicht extra abgezogen. Für die Live-Anzeige und das Abzeichen **Perfekt!** müssen jede Rezept-Sorte und die Füllung (Ziel 100 %) im engen Band liegen und die Schale darf nicht leer sein.
+
+Live am Küchenzettel: Balken werden im weichen Band grün, im engen Band stärker; steht alles im engen Band, erscheint „Perfekt!“ (einmalig mit Glöckchen und Funkeln). Beim Ausformen eine kurze Note:
+
+- **Perfekt** – alles im engen Band
+- **Sehr gut** – Genauigkeit ≥ 90 (auf Stufe 1 typisch: eine Scheibe daneben)
+- **Gut** – Genauigkeit ≥ 75
+- **Ok** – darunter ( nicht wertend, nie „durchgefallen“)
+
+Sterne der Seife: `Sterne = Genauigkeit / 20` (100 % = 5), danach −1 bei fehlendem Wunsch-Zusatz und −1 bei falscher Form, begrenzt auf 0…5.
+
+Lohn der Seife: `Preis = Belohnung × (0,50 + 0,15 × Sterne)` plus Zusatz-Boni. 1 Stern ≈ 0,65×, 5 Sterne = 1,25× (wie früher die Spitze der 3-Sterne-Skala).
+
+Beispiel erster Auftrag, Stufe 1: 60/40 exakt → 100 %, Perfekt, 5 Sterne. 70/40 (eine Scheibe Vanille zu viel, Füllung 110 %) liegt im weichen Band (10 ≤ 12), nicht im engen (10 > 6) → 100 %, Sehr gut, 5 Sterne.
+
+## Kundengeduld
+
+Nach dem Annehmen läuft die Zeit nur während der Arbeit in der **Küche** und an der **Geschenktheke**. Im Menü, im Seifenregal beim Stöbern und nach fertiger Küche (Warten aufs Verpacken) steht sie still. Ein Auftrag scheitert nie an der Geduld; sie ändert nur den Stern-Bonus und das Trinkgeld.
+
+Fenster (Arbeitssekunden):
+
+- volle Laune: `tVoll = 210 + 90 × (Seifen−1) + (Zusatz ? 30 : 0)`  (3,5 Min. für die erste Seife)
+- leere Laune: `tLeer = tVoll + 240`  (weitere 4 Min.)
+
+Davor: `Laune = 1`. Dazwischen linear auf 0, danach 0.
+
+Stern-Modifikator (einmal für den Auftrag):
+
+- Laune ≥ 0,8 → **+½ Stern** (flink)
+- ≥ 0,5 → **+¼ Stern** (zügig)
+- ≥ 0,25 → 0 (in Ordnung)
+- darunter → **−½ Stern** (etwas langsam)
+
+Anzeige: kleines Herz mit Füllbalken auf dem Küchenzettel, der Theken-Leiste und der laufenden Bestellkarte.
+
+## Endbewertung (nach dem Wegwischen)
+
+`Sterne = clamp(1, Mittel der Seifensterne + (Schleife ? ½ : 0) + Geduld, 5)`.
+
+Die Schleife bleibt freiwillig (+½, wie bisher). Die Karte zeigt eine kurze Aufschlüsselung (Mischung / Note, Tempo, Schleife, ggf. Trinkgeld, Lohn).
+
+**Trinkgeld** (Münzen) nur wenn alle Seifen die Note Perfekt haben (inkl. Wunsch-Zusatz und Form) und die Laune noch ≥ 0,7 ist:
+
+`Trinkgeld = rund((6 + 0,15 × Seifenlohn) × Laune)`.
+
+Münzen und Erfahrung skalieren weiter über die Sterne: Lohn wie oben plus Trinkgeld plus Karton/Deko; XP unverändert `10 + 8 × Sterne + 5 × (Seifen−1)` (SS-23).
+
+Ein typischer erster Auftrag mit vernünftiger Sorgfalt (höchstens eine Scheibe daneben, unter etwa fünf Minuten Arbeitszeit, auch ohne Schleife) landet bei 4,5–5 Sternen. Wer exakt mischt und flink bleibt, bekommt zusätzlich Trinkgeld.

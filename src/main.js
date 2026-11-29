@@ -1,6 +1,7 @@
 import { barsNeeded, makeOrder, orderSorts } from './orders.js';
 import { SHELF_SOAP_LIST } from './soaps.js';
 import * as progress from './progress.js';
+import * as challenge from './challenge.js';
 import './sound.js';   // zuerst: Ton an/aus (vor dem ersten AudioContext)
 import { ADDITIVES } from './additives.js';
 import { DECO_ITEMS } from './decoItems.js';
@@ -73,6 +74,7 @@ window.__audio = { unlockAudio };
 window.__barsNeeded = barsNeeded;   // Tests: Stücke je Sorte für einen Auftrag
 window.__makeOrder = makeOrder;   // Tests: Auftrag mit keys/mix/sorts (auch neue Sorten) und fester Seifenzahl
 window.__progress = progress;
+window.__challenge = challenge;
 window.__menu = createMenu({
   getCoins: () => game.coins,
   // Bestellungen-Ansicht: echte Aufträge vom Brett; annehmen wie über den Zettel

@@ -18,9 +18,29 @@ const TILES = [['box', 'Schachtel'], ['bow', 'Schleife'], ['sticker', 'Sticker']
 
 const $ = (id) => document.getElementById(id);
 
+
+/** Kleine Herz-Leiste (Kundenlaune). Wird auf dem Küchenzettel, der Theke und der Bestellkarte genutzt. */
+export function moodHtml(info) {
+  if (!info) return '';
+  const p = Math.max(0, Math.min(100, Math.round((info.frac || 0) * 100)));
+  return `<span class="mood ${info.cls || ''}" title="Laune ${p} %" aria-label="Kundenlaune ${p} Prozent"><i class="mood-h" style="--p:${p}%"></i><b class="mood-bar"><i style="width:${p}%"></i></b></span>`;
+}
+
+function paintMood(node, info) {
+  if (!node || !info) return;
+  const p = Math.max(0, Math.min(100, Math.round((info.frac || 0) * 100)));
+  node.className = 'mood ' + (info.cls || '');
+  node.title = `Laune ${p} %`;
+  node.setAttribute('aria-label', `Kundenlaune ${p} Prozent`);
+  const h = node.querySelector('.mood-h');
+  if (h) h.style.setProperty('--p', p + '%');
+  const b = node.querySelector('.mood-bar > i');
+  if (b) b.style.width = p + '%';
+}
+
 export function createUI() {
   const el = {
-    orderText: $('order-text'), orderProgress: $('order-progress'), coins: $('coin-count'),
+    orderText: $('order-text'), orderMood: $('order-mood'), orderProgress: $('order-progress'), coins: $('coin-count'),
     coinPill: $('coins'), hint: $('hint'),
     cutBox: $('cut-progress'), cutLabel: $('cut-label'), cutBar: $('cut-bar'), actions: $('actions'), popups: $('popups'), fps: $('fps'),
   };
@@ -50,14 +70,16 @@ export function createUI() {
      * darunter die Füllung der Form (100 % = voll). pcts: { soapId: Prozent } oder null.
      * Schreibt ins DOM nur, wenn sich die gerundeten Werte ändern.
      */
-    setMix(order, pcts, fill, adds, stockOf, takenOf) {
+    setMix(order, pcts, fill, adds, stockOf, takenOf, opts = {}) {
       if (!order) return;
-      const key = order.id + '|' + order.mix.map((m) => Math.round(pcts ? pcts[m.soap.id] || 0 : 0) + (stockOf ? '/' + stockOf(m.soap.id) : '')).join(',') + '|' + Math.round(fill) + '|' + adds.map((a) => a.id).join(',') + '|' + (takenOf ? order.mix.map((m) => takenOf(m.soap.id)).join(',') : '');
+      const soft = opts.soft != null ? opts.soft : 12, tight = opts.tight != null ? opts.tight : 6;
+      const key = order.id + '|' + order.mix.map((m) => Math.round(pcts ? pcts[m.soap.id] || 0 : 0) + (stockOf ? '/' + stockOf(m.soap.id) : '')).join(',') + '|' + Math.round(fill) + '|' + adds.map((a) => a.id).join(',') + '|' + (takenOf ? order.mix.map((m) => takenOf(m.soap.id)).join(',') : '') + '|' + (opts.perfect ? 'P' : '') + '|' + Math.round(soft * 10);
       if (key === this._mixKey) return;
       this._mixKey = key;
       const row = (label, col, val, target, scale, cls = '') => {
         const w = Math.min(100, val / scale * 100), t = target / scale * 100;
-        const near = Math.abs(val - target) <= 3 ? ' ok' : val > target + 3 ? ' over' : '';
+        const d = Math.abs(val - target);
+        const near = d <= tight ? ' ok perfect' : d <= soft ? ' ok' : val > target + soft ? ' over' : '';
         return `<div class="mx${cls}${near}"><span class="mx-n"><i class="sw" style="background:${col}"></i>${label}</span><span class="mx-bar"><i style="width:${w}%;background:${col}"></i><b style="left:${t}%"></b></span>`
           + `<span class="mx-v">${Math.round(val)}<small>/${target} %</small></span></div>`;
       };
@@ -69,6 +91,7 @@ export function createUI() {
         const need = order.additive;
         h += `<div class="mx-add">${ICON.drop}${need ? rich((adds.includes(need) ? '✔ ' : '') + need.name + (adds.includes(need) ? '' : ' gewünscht')) : ''}${rich(adds.filter((a) => a !== need).map((a) => (need ? ' · ' : '') + a.name).join(need ? '' : ' · '))}</div>`;
       }
+      if (opts.perfect) h += '<div class="mx-cheer" aria-live="polite">Perfekt!</div>';
       el.orderProgress.innerHTML = h;
       this.layoutOrder();
     },
@@ -78,10 +101,26 @@ export function createUI() {
       document.documentElement.style.setProperty('--order-h', o.classList.contains('hidden') ? '50px' : `${o.offsetHeight}px`);
     },
     /** Nach dem Ausformen: statt der Balken nur noch eine Zeile mit dem Ergebnis. */
-    setMixSummary() {
-      // SS-18: ohne Sterne/Genauigkeit – bewertet wird erst nach dem Verschicken
-      el.orderProgress.innerHTML = `<div class="mx-sum">${ICON.check || '✔'} Seife fertig – wartet aufs Verpacken</div>`;
+    setMixSummary(q) {
+      // SS-18: die große Bewertung kommt erst nach dem Verschicken; hier nur die kurze Note der Seife.
+      const grade = q && q.grade ? `<em class="mx-grade g-${q.grade === 'Sehr gut' ? 'sehr' : q.grade.toLowerCase()}">${rich(q.grade)}</em>` : '';
+      const acc = q && q.accuracy != null ? `${q.accuracy}&nbsp;% genau` : '';
+      el.orderProgress.innerHTML = `<div class="mx-sum">${ICON.check || '✔'} ${grade}${acc ? ' ' + acc : ''} – wartet aufs Verpacken</div>`;
       this._mixKey = '';
+      this.layoutOrder();
+    },
+    /** Kundenlaune auf dem Küchenzettel und vorhandenen .mood-Elementen aktualisieren. */
+    setPatience(info) {
+      const host = el.orderMood;
+      if (host) {
+        if (!info) { host.classList.add('hidden'); host.innerHTML = ''; }
+        else {
+          host.classList.remove('hidden');
+          if (!host.querySelector('.mood')) host.innerHTML = moodHtml(info);
+          else paintMood(host.querySelector('.mood'), info);
+        }
+      }
+      for (const node of document.querySelectorAll('.st-mood .mood, .oc-mood .mood')) paintMood(node, info);
       this.layoutOrder();
     },
     setCoins(n, bump) {
@@ -456,7 +495,7 @@ export function createUI() {
       const wishes = d.wishes.length ? d.wishes.map((w) => `<span class="sw ${w.ok ? 'ok' : 'miss'}" title="${w.name}">${w.icon}<i>${w.ok ? ICON.check : ICON.close}</i></span>`).join('') : '';
       const opts = d.options.map((o, k) => `<button class="so${o.sel ? ' sel' : ''}${o.locked ? ' locked' : ''}" data-k="${k}"><img src="${o.thumb}" alt=""><b>${rich(o.name)}</b><small>${o.locked ? `${ICON.lock}${o.cost}` : o.sub}</small></button>`).join('');
       root.innerHTML = `<div class="st-strip ticket"><span class="st-av" style="${avatarStyle(d.customer)}"></span>`
-        + `<b class="st-name">${rich(d.customer)}</b>${d.seq ? `<span class="st-seq">${d.seq}</span>` : ''}`
+        + `<b class="st-name">${rich(d.customer)}</b>${d.mood ? `<span class="st-mood">${d.mood}</span>` : ''}${d.seq ? `<span class="st-seq">${d.seq}</span>` : ''}`
         + (wishes ? `<div class="st-wishes">${wishes}</div>` : '')
         + `<div class="st-pay">${ICON.coin}<b>${d.pay}</b></div></div>`
         + (d.extra ? `<div class="st-extra">${ICON.star}${rich(d.extra)}</div>` : '')

@@ -14,8 +14,9 @@ import * as THREE from 'three';
 import { BLOCK, BOWL, CUBE, CUT, OVEN_SECONDS, BLOCK_BASE_Y, SLICES, MOULD_CUBES, PCT_PER_SLICE } from './config.js';
 import { SOAP_BY_ID } from './soaps.js';
 import { makeMarbleTexture } from './marble.js';
-import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, haptic } from './audio.js';
+import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, haptic } from './audio.js';
 import { fx } from './fx.js';
+import { moodHtml } from './ui.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
 import { PKG, TABLE_SPOT, PKG_SHELF_SCALE, SHADOW_SOAP, SHADOW_LID, MULTI, multiPose } from './packages.js';
 import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y } from './setting/wall.js';
@@ -24,7 +25,8 @@ import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded } from './orde
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
 import { cabinetLayout } from './cabinet.js';
 import { save, applyUnlocks, BAR_SLICES, BAR_PRICE, STOCK_MAX } from './save.js';
-import { grantOrderXp, sortPrice, sortLevel, isSortUnlocked } from './progress.js';
+import { grantOrderXp, sortPrice, sortLevel, isSortUnlocked, progressInfo } from './progress.js';
+import { mixTolerance, mixAccuracy, starsFromAccuracy, priceFactor, patienceTiming, patienceFromTime, finalRating } from './challenge.js';
 import { soapSpriteUrl } from './apothecary.js';
 import { SOAP_SHAPES, DEFAULT_SHAPE, giftShapes, shapeGeometry, shapeEmboss, shapeIconURL, insideShape, shapeTopY } from './shapes.js';
 import { PKG_CATS, PACKAGE_TYPES } from './decor.js';
@@ -223,6 +225,7 @@ export class Game {
     this.order = null;
     this.cutIds.clear();
     this.ui.setOrder(null);
+    this.ui.setPatience(null);
     this.ui.setCut(null);
     this.shelf.setSoaps([]);
     this.ui.hint('Bestellungen wählst du im Menü');
@@ -256,6 +259,7 @@ export class Game {
     this.resetOrderProgress();
     this.ui.setOrder(this.order);
     this.refreshMix();
+    this.ui.setPatience(this.patienceInfo());
     sndPaper();
     this.toShelf();
   }
@@ -267,6 +271,7 @@ export class Game {
     this.take.clear(); this.supply.clear(); this.stocked = false; this.pending = 0;
     this.additives = []; this.warnedAdd = false;
     this.soapStars = [];   // Shop-Bewertung: Sterne je fertiger Seife dieses Auftrags
+    this.patElapsed = 0; this.patStarted = false; this._patShown = -1; this._mixPerfect = false;
     this.cutIds.clear();
     this.loose.clear();
     this.shelf.setSoaps([]);
@@ -287,7 +292,77 @@ export class Game {
     let fill = 0;
     for (const s of SOAP_BY_ID) { const p = c[s.id] * 100 / MOULD_CUBES; this.pcts[s.id] = p; fill += p; }
     this.fillPct = fill;
-    this.ui.setMix(this.order, this.pcts, fill, this.additives, null, null);
+    const ev = mixAccuracy({ mix: this.order.mix, pcts: this.pcts, fill }, mixTolerance(progressInfo().level));
+    this.ui.setMix(this.order, this.pcts, fill, this.additives, null, null, { soft: ev.soft, tight: ev.tight, perfect: ev.perfect });
+    if (ev.perfect && !this._mixPerfect) {
+      this._mixPerfect = true;
+      sndPerfect();
+      haptic(10);
+      const card = document.getElementById('order');
+      if (card) fx.sparkle(card, 16);
+    } else if (!ev.perfect) this._mixPerfect = false;
+  }
+
+  /** Arbeitszeit zählt nur in Küche und an der Geschenktheke, nicht im Menü. */
+  shouldTickPatience() {
+    if (!this.order) return false;
+    if (this.state === 'choose' || this.state === 'sending' || this.state === 'failed' || this.state === 'waiting') return false;
+    if (typeof document !== 'undefined' && document.body.classList.contains('menu-open')) return false;
+    const start = typeof document !== 'undefined' && document.getElementById('start');
+    if (start && start.classList.contains('open') && !start.classList.contains('gone')) return false;
+    if (this.inStation) return true;
+    return this.state !== 'choose';
+  }
+
+  patienceInfo() {
+    const o = this.order;
+    const items = (o && o.items) || [];
+    const timing = patienceTiming({ soaps: items.length || 1, additive: items.some((it) => it.additive) || !!(o && o.additive) });
+    return patienceFromTime(this.patElapsed || 0, timing);
+  }
+
+  tickPatience(dt) {
+    if (!this.shouldTickPatience() || !(dt > 0)) return;
+    this.patStarted = true;
+    this.patElapsed = (this.patElapsed || 0) + dt;
+    const p = Math.round(this.patienceInfo().frac * 100);
+    if (p === this._patShown) return;
+    this._patShown = p;
+    this.ui.setPatience(this.patienceInfo());
+  }
+
+  /** Test-Hook: Anteile setzen und Bewertung/Balken aktualisieren, ohne Würfel zu simulieren. */
+  debugSetMix(pctsById, fill) {
+    this.pcts = { ...(this.pcts || {}) };
+    for (const s of SOAP_BY_ID) this.pcts[s.id] = 0;
+    let sum = 0;
+    for (const [id, v] of Object.entries(pctsById || {})) {
+      const n = +v || 0;
+      this.pcts[+id] = n;
+      sum += n;
+    }
+    this.fillPct = fill != null ? +fill : sum;
+    if (this.order) {
+      const ev = mixAccuracy({ mix: this.order.mix, pcts: this.pcts, fill: this.fillPct }, mixTolerance(progressInfo().level));
+      this.ui.setMix(this.order, this.pcts, this.fillPct, this.additives, null, null, { soft: ev.soft, tight: ev.tight, perfect: ev.perfect });
+      if (ev.perfect && !this._mixPerfect) {
+        this._mixPerfect = true;
+        sndPerfect();
+        const card = document.getElementById('order');
+        if (card) fx.sparkle(card, 16);
+      } else if (!ev.perfect) this._mixPerfect = false;
+    }
+    return this.rateMix();
+  }
+
+  /** Test-Hook: verstrichene Arbeitszeit (s) setzen und die Laune-Leiste zeichnen. */
+  debugSetPatience(seconds) {
+    this.patElapsed = Math.max(0, +seconds || 0);
+    this.patStarted = true;
+    this._patShown = -1;
+    const info = this.patienceInfo();
+    this.ui.setPatience(info);
+    return info;
   }
 
   /** Sorten der Bestellung, von denen noch deutlich zu wenig in der Form ist. */
@@ -658,9 +733,11 @@ export class Game {
     this.barT = 0;
     this.confetti.burst(0, 0.8, 0.4, 140);
     sndThump(); haptic(25);
-    this.ui.popup('Wunderschön!');
     const q = this.quality || this.rateMix();
     this.price = q.price;
+    this.ui.popup(q.grade === 'Perfekt' ? 'Perfekt!' : `${q.grade}!`);
+    if (q.grade === 'Perfekt') { sndPerfect(); fx.sparkle(document.getElementById('order'), 20); }
+    else sndPop(1.1);
     this.buildBarBits();
     // SS-18: keine Bewertung vor dem Verschicken – die (einzige) Bewertung kommt nach dem Wegwischen
     this.ui.hint('Dreh sie mit dem Finger');
@@ -697,40 +774,38 @@ export class Game {
   }
 
   /**
-   * Bewertung der Mischung: Abweichung je Sorte (Prozentpunkte der Form, also auch zu wenig/zu viel
-   * Füllung) -> Genauigkeit 0..100, Sterne und Preis-Faktor. Fremde Sorten zählen voll als Abweichung.
+   * Bewertung der Mischung (SS-27): Toleranz je Stufe, Genauigkeit 0..100, Note, 0–5 Sterne
+   * und Preis-Faktor. Zusatz/Form bleiben Abzüge an Sternen und Lohn. Siehe STATUS.md.
    */
   rateMix() {
     const o = this.order, rows = [];
-    let dev = 0;
+    const ev = mixAccuracy({ mix: o.mix, pcts: this.pcts, fill: this.fillPct || 0 }, mixTolerance(progressInfo().level));
+    const { accuracy, grade, perfect, soft, tight } = ev;
     for (const m of o.mix) {
       const a = this.pcts[m.soap.id] || 0, d = Math.abs(a - m.pct);
-      dev += d;
-      rows.push({ label: `${m.soap.emoji} ${m.soap.name}`, value: `${Math.round(a)} % / ${m.pct} %`, cls: d <= 5 ? 'good' : d > 12 ? 'bad' : '' });
+      rows.push({ label: `${m.soap.emoji} ${m.soap.name}`, value: `${Math.round(a)} % / ${m.pct} %`, cls: d <= tight ? 'good' : d > soft ? 'bad' : '' });
     }
-    for (const s of SOAP_BY_ID) if (!o.mix.some((m) => m.soap === s) && this.pcts[s.id] > 0.5) dev += this.pcts[s.id];
-    const accuracy = Math.max(0, Math.round(100 - dev));
-    const stars = accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
     const fill = Math.round(this.fillPct || 0);
-    rows.push({ label: '🫙 Füllung', value: `${fill} % voll`, cls: Math.abs(fill - 100) <= 5 ? 'good' : Math.abs(fill - 100) > 15 ? 'bad' : '' });
-    let price = Math.round(o.reward * [0, 0.7, 1, 1.25][stars]);
+    rows.push({ label: '🫙 Füllung', value: `${fill} % voll`, cls: Math.abs(fill - 100) <= tight ? 'good' : Math.abs(fill - 100) > soft ? 'bad' : '' });
+    let st = starsFromAccuracy(accuracy);
+    const addOk = !o.additive || this.additives.includes(o.additive);
+    const shapeOk = !o.shape || !this.shape || this.shape === o.shape;
     if (o.additive) {
-      const ok = this.additives.includes(o.additive);
-      rows.push({ label: `${o.additive.emoji} ${o.additive.name}`, value: ok ? '✔ wie gewünscht' : 'fehlt · −20 %', cls: ok ? 'good' : 'bad' });
-      if (!ok) price = Math.round(price * 0.8);
+      rows.push({ label: `${o.additive.emoji} ${o.additive.name}`, value: addOk ? '✔ wie gewünscht' : 'fehlt · −1 Stern', cls: addOk ? 'good' : 'bad' });
+      if (!addOk) st -= 1;
     }
-    // Seifenform: falsche Form -> −30 % (einfach und sichtbar); erst beim Ausformen bekannt
     if (o.shape && this.shape) {
-      const ok = this.shape === o.shape;
-      rows.push({ label: '◇ Form', value: ok ? `✔ ${o.shape.name}` : `${this.shape.name} statt ${o.shape.name} −30 %`, cls: ok ? 'good' : 'bad' });
-      if (!ok) price = Math.round(price * 0.7);
+      rows.push({ label: '◇ Form', value: shapeOk ? `✔ ${o.shape.name}` : `${this.shape.name} statt ${o.shape.name} · −1 Stern`, cls: shapeOk ? 'good' : 'bad' });
+      if (!shapeOk) st -= 1;
     }
+    st = Math.max(0, Math.min(5, st));
+    let price = Math.round(o.reward * priceFactor(st));
     let extra = 0;
     for (const a of this.additives) extra += a.bonus;
     if (extra) rows.push({ label: '✨ Zusätze', value: `+${extra} 🪙`, cls: 'good' });
     price += extra;
     rows.push({ label: 'Preis', value: `${price} 🪙` });
-    return { accuracy, stars, price, rows, fill };
+    return { accuracy, stars: st, grade, perfect, price, rows, fill, addOk, shapeOk, soft, tight };
   }
 
   /** Perlen / Goldflocken auf der fertigen Seife verteilen (einmal beim Ausformen). */
@@ -794,17 +869,16 @@ export class Game {
     mesh.visible = true;
     this.scene.add(mesh);
     if (this.barMat.map) this.keptMaps.add(this.barMat.map);
-    // Bewertung je Seife wie bisher: Genauigkeit -> 0–5 Sterne, fehlender Wunsch-Zusatz / falsche Form je −1
-    let st = q.accuracy / 20;
-    const addOk = !o.additive || this.additives.includes(o.additive), shapeOk = !o.shape || !this.shape || this.shape === o.shape;
-    if (!addOk) st -= 1;
-    if (!shapeOk) st -= 1;
-    (o.finished || (o.finished = [])).push({ mesh, price: this.price || 0, stars: st, acc: q.accuracy, additive: o.additive, addOk, shape: o.shape, shapeOk, map: this.barMat.map, inBox: false });
+    // Bewertung je Seife: Genauigkeit (mit Stufen-Toleranz) -> 0–5 Sterne, fehlender Wunsch-Zusatz / falsche Form je −1
+    const addOk = q.addOk != null ? q.addOk : (!o.additive || this.additives.includes(o.additive));
+    const shapeOk = q.shapeOk != null ? q.shapeOk : (!o.shape || !this.shape || this.shape === o.shape);
+    const st = Math.max(0, Math.min(5, q.stars != null ? q.stars : starsFromAccuracy(q.accuracy) - (addOk ? 0 : 1) - (shapeOk ? 0 : 1)));
+    (o.finished || (o.finished = [])).push({ mesh, price: this.price || 0, stars: st, acc: q.accuracy, grade: q.grade, perfect: q.perfect, additive: o.additive, addOk, shape: o.shape, shapeOk, map: this.barMat.map, inBox: false });
     this.showcase.stop();
     if (!opts.silent) this.layoutFinished(true);
     else this.layoutFinished(false);
     this.ui.showQuality(null);
-    this.ui.setMixSummary();
+    this.ui.setMixSummary(q);
     this.bar.visible = false;
     this.additives = []; this.quality = null; this.price = 0;
     this.bowl.visible = true; this.bowlShadow.visible = true;
@@ -1147,6 +1221,7 @@ export class Game {
     const bowOn = this.deco.applied.some((x) => x.group === 'baender');
     this.ui.station({
       customer: o ? o.customer : '', seq: n > 1 ? `${n} Seifen` : '', wishes, pay: this.stationPay(),
+      mood: this.order ? moodHtml(this.patienceInfo()) : '',
       tile: this.stTile, options: this.stOptsOpen ? options : [], scroll,
       enabled: { box: step === 'box' || step === 'table', bow: step === 'packed', sticker: step === 'packed' },
       optsOff: !!this.stTile && (this.stTile === 'box') !== (step === 'box'),
@@ -1683,29 +1758,28 @@ export class Game {
     }, () => {
       this.packages.hide(i);
       // t96u: ein Päckchen = der ganze Auftrag. Lohn = alle Seifen + Verpackung (Aufpreis je Seife) + Deko,
-      // Bewertung = Durchschnitt der Seifen (je Seife wie bisher), Schleife +0,5 Stern (gedeckelt bei 5)
+      // Bewertung = Mischung + optionale Schleife (+½) + Geduld (±½), gedeckelt bei 5; Trinkgeld bei Perfekt+flink
       const o = this.order, fs = this.stSoaps || [];
       const earned = this.stationPay();
       const bow = this.deco.applied.some((x) => x.group === 'baender');
-      const stars = fs.map((f) => Math.max(1, Math.min(5, f.stars + (bow ? 0.5 : 0))));
+      const pat = this.patienceInfo();
+      const rated = finalRating({ soaps: fs, bow, patience: pat, pay: earned });
+      const avg = fs.length ? rated.avg : 0;
       const db = this.deco.bonus;
       this.deco.reset(); this.ui.setDeco(0);
       this.additives = []; this.quality = null;
       {
-        const total = earned + this.pending;
+        const total = earned + this.pending + (rated.tip || 0);
         this.lastEarned = total; this.pending = 0;
         this.coins += total; save.coins = this.coins;
         save.done = save.done + 1;
-        const avg = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 0;
-        if (stars.length) save.addRating(avg);
+        if (fs.length) save.addRating(avg);
         this.pendingLevelUp = grantOrderXp({ stars: avg || 3, soaps: Math.max(1, fs.length) });
         if (!this.pendingLevelUp.leveled) this.pendingLevelUp = null;
-        // SS-18: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken
-        if (stars.length) this.ui.showRating({
+        // SS-18/27: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken, mit Aufschlüsselung
+        if (fs.length) this.ui.showRating({
           customer: o && o.customer, avg,
-          rows: [...fs.map((f, j) => ({ label: fs.length > 1 ? `Seife ${j + 1}` : 'Seife', value: `${f.acc} % genau${!f.addOk ? ' · Zusatz fehlt' : ''}${!f.shapeOk ? ' · falsche Form' : ''}`, cls: f.acc >= 90 && f.addOk && f.shapeOk ? 'good' : f.acc < 70 ? 'bad' : '' })),
-            ...(bow ? [{ label: 'Schleife', value: '+½ Stern', cls: 'good' }] : []),
-            { label: 'Lohn', value: `+${total} 🪙` }],
+          rows: [...rated.rows, { label: 'Lohn', value: `+${total} 🪙` }],
         });
         this.soapStars = [];
         this.ui.setCoins(this.coins, true);
@@ -1715,7 +1789,7 @@ export class Game {
           _t.copy(TABLE_SPOT.pkg).project(this.camera);
           fx.coinFly((_t.x + 1) / 2 * W, (1 - _t.y) / 2 * H, Math.min(8, 3 + (total / 25 | 0)));
         }
-        if (!stars.length) this.ui.popup(fs.length > 1 ? `+${total} 🪙 für ${fs.length} Seifen` : db > 0 ? `+${total} 🪙 (Deko +${db})` : `+${total} 🪙`);
+        if (!fs.length) this.ui.popup(fs.length > 1 ? `+${total} 🪙 für ${fs.length} Seifen` : db > 0 ? `+${total} 🪙 (Deko +${db})` : `+${total} 🪙`);
         const gifts = giftShapes(save.done);
         if (gifts.length) setTimeout(() => { sndStack(3); this.ui.popup(`Neue Form geschenkt: ${gifts.map((g) => g.name).join(', ')}`); }, 1300);
       }
@@ -1845,6 +1919,7 @@ export class Game {
 
   update(dt, time) {
     this.now = time;
+    this.tickPatience(dt);
     this.updateRigAndCamera(dt);
     this.updateViewShift(dt);
     this.shelf.update(dt, time, this.state === 'shelf' && this.stocked && !this.inStation ? this.nextShelfSlot() : -1);
