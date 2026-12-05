@@ -82,27 +82,30 @@ export class LuxuryPack {
     this.fly = [];
   }
 
-  /** Platz des Mini-Stücks: rechts neben der Schachtel, etwas zum Spieler. */
+  /** Platz des Mini-Stücks: klar rechts neben der Schachtel, etwas zum Spieler.
+   *  So kann das Messer quer über dem Stück liegen, ohne die Kundenseife zu überdecken. */
   barOrigin(origin = this.follow) {
-    return new THREE.Vector3(origin.x + PKG.w * 0.72, TABLE_Y, origin.z + PKG.d * 0.10);
+    return new THREE.Vector3(origin.x + PKG.w * 0.86, TABLE_Y, origin.z + PKG.d * 0.18);
   }
 
-  /** Häufchen vorn oben auf der gepackten Seife, gut lesbar. */
+  /** Kompaktes 2×2×2-Häufchen in der Schachtelmitte, auf der gepackten Seife, klar innerhalb der Wände.
+   *  SOAP_TOP: Standard-Schachtel, liegende Seife (Höhe 0,36, Skala 0,85, fit.s 1) plus Bodenwand. */
   pileTargets(origin) {
-    const ox = origin.x - 0.02;
-    const oy = origin.y + PKG.h * 0.72;
-    const oz = origin.z + PKG.d * 0.16;
+    const SOAP_TOP = PKG.wall + 0.18 * 0.85 * 2;
+    const ox = origin.x;
+    const oy = origin.y + SOAP_TOP + CUBE_S * 0.48;
+    const oz = origin.z;
+    const gap = CUBE_S * 1.05;
     const out = [];
-    // 5 unten + 3 oben, leicht versetzt
     const spots = [
-      [0, 0, 0], [1, 0, 0], [2, 0, 0], [0.5, 0, 1], [1.5, 0, 1],
-      [0.5, 1, 0.4], [1.5, 1, 0.4], [1, 2, 0.2],
+      [-0.5, 0, -0.5], [0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5],
+      [-0.5, 1, -0.5], [0.5, 1, -0.5], [-0.5, 1, 0.5], [0.5, 1, 0.5],
     ];
     for (const [cx, cy, cz] of spots) {
       out.push(new THREE.Vector3(
-        ox + (cx - 1) * CUBE_S * 1.2,
-        oy + cy * CUBE_S * 1.12,
-        oz + (cz - 0.4) * CUBE_S * 1.1,
+        ox + cx * gap,
+        oy + cy * CUBE_S * 0.98,
+        oz + cz * gap,
       ));
     }
     return out;
@@ -136,14 +139,16 @@ export class LuxuryPack {
   barTop() { return this.bar ? this.bar.position.y + this.barH * this.bar.scale.y / 2 : TABLE_Y + this.barH; }
   barBottom() { return this.bar ? this.bar.position.y - this.barH * this.bar.scale.y / 2 : TABLE_Y; }
 
-  /** Pose für das Küchenmesser über dem Mini-Stück. frac 0 = oben, 1 = durch. */
+  /** Pose für das Küchenmesser quer über dem Mini-Stück. frac 0 = oben, 1 = durch. */
   knifePose(frac) {
     const p = this.barOrigin();
-    const top = this.barTop() + 0.10;
-    const bot = this.barBottom() + 0.02;
+    // Klinge steht sichtbar über dem Stück (nicht hinter der Goldkante versteckt).
+    const top = this.barTop() + 0.05;
+    const bot = this.barBottom() + 0.012;
     const y = top + (bot - top) * Math.max(0, Math.min(1, frac));
-    // Kompaktes Messer über dem Mini-Stück, Klingenfläche zur Kamera, ohne die Kundenseife zu überdecken
-    return { x: p.x, y, z: p.z, ry: -0.3, scale: 0.26 };
+    // Vor der Vorderseite des Stücks, Klingenfläche zur Kamera, quer über die Breite.
+    // scale 0,34 bleibt rechts der Schachtel (bar bei 0,86·PKG.w).
+    return { x: p.x, y, z: p.z + 0.11, rx: 0, ry: -0.18, rz: -0.08, scale: 0.34 };
   }
 
   /** Schneidefortschritt setzen (0..1). Bei 1 ist die Scheibe durch. */
@@ -239,8 +244,9 @@ export class LuxuryPack {
         a.y + (b.y - a.y) * s + lift,
         a.z + (b.z - a.z) * s,
       );
-      m.rotation.x = e * 1.2;
-      m.rotation.y = e * 0.7 + i * 0.35;
+      m.rotation.x = e * 0.22 + (i % 3) * 0.07;
+      m.rotation.y = e * 0.35 + i * 0.4;
+      m.rotation.z = e * 0.1;
     }
   }
 

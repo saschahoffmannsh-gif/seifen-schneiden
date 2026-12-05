@@ -222,3 +222,7 @@ Beispiel Gold: 18 Münzen für die Probe, erwarteter Aufpreis beim nächsten Auf
 ### SS-33b – Handschnitt und Präsentation
 
 Die Probe wird nicht mehr automatisch eingelegt, sondern per Hand in die offene Schachtel geschnitten (zwei Scheiben à vier Würfel, sichtbares Häufchen). Zwei Scheiben geben +4 % Chance (weiterhin gedeckelt bei 72 %). Die fertige Seife nach dem Ausformen sitzt höher und bleibt über der Wunschkarte sichtbar (alle drei Testbreiten), weiterhin mit dem Finger drehbar.
+
+### SS-34 – Feinschliff Probe, Zettel, Gesucht
+
+Das Probenmesser liegt quer über dem Mini-Stück rechts der Schachtel (nicht daneben, ohne die Kundenseife zu überdecken). Die Würfel landen als kompaktes 2×2×2-Häufchen in der Schachtelmitte auf der gepackten Seife, klar innerhalb der Wände. Wandzettel mit 3–4 Seifen bleiben über der Münzzeile lesbar. Die Gesucht-Leiste im Seifenregal bricht auf schmalen Breiten um, alle Namen bleiben ohne Scrollen lesbar.

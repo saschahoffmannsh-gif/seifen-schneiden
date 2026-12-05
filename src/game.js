@@ -1511,15 +1511,29 @@ export class Game {
 
   _showSampleKnife() {
     if (!this.knife) return;
-    if (!this._knifeSaved) this._knifeSaved = { sx: this.knife.scale.x, sy: this.knife.scale.y, sz: this.knife.scale.z, vis: this.knife.visible };
+    if (!this._knifeSaved) {
+      this._knifeSaved = {
+        parent: this.knife.parent,
+        sx: this.knife.scale.x, sy: this.knife.scale.y, sz: this.knife.scale.z,
+        vis: this.knife.visible,
+        rx: this.knife.rotation.x, ry: this.knife.rotation.y, rz: this.knife.rotation.z,
+      };
+    }
+    // Weltpose an der Theke: raus aus dem Küchen-Schneidegestell
+    if (this.knife.parent) this.knife.parent.remove(this.knife);
+    this.scene.add(this.knife);
     this.knife.visible = true;
-    this.knife.scale.setScalar(0.38);
+    this.poseSampleKnife(this.luxPack ? (this.luxPack.cutFrac || 0) : 0);
   }
 
   _hideSampleKnife() {
     if (!this.knife) return;
     const s = this._knifeSaved;
-    if (s) this.knife.scale.set(s.sx, s.sy, s.sz);
+    if (s) {
+      this.knife.scale.set(s.sx, s.sy, s.sz);
+      this.knife.rotation.set(s.rx, s.ry, s.rz);
+      if (s.parent) s.parent.add(this.knife);
+    }
     this.knife.visible = false;
     this._knifeSaved = null;
   }
@@ -1528,7 +1542,8 @@ export class Game {
     if (!this.knife || !this.luxPack) return;
     const p = this.luxPack.knifePose(frac);
     this.knife.position.set(p.x, p.y, p.z);
-    this.knife.rotation.set(0, p.ry || 0, -0.18);
+    this.knife.rotation.set(p.rx || 0, p.ry || 0, p.rz != null ? p.rz : -0.06);
+    this.knife.scale.setScalar(p.scale != null ? p.scale : 0.34);
   }
 
   sampleCutDown(e) {

@@ -231,35 +231,49 @@ export class OrderNotes {
       g.restore();
       g.strokeStyle = 'rgba(90,60,30,0.25)'; g.lineWidth = 1; g.beginPath(); g.roundRect(bx, by, bw, bh, bh / 2); g.stroke();
     };
+    const payLine = h - 55;
     if (o.items && o.items.length > 1) {
       // mehrere Seifen: je Seife „SEIFE k“ + Balken + eine Zeile mit den Anteilen
-      const n = o.items.length, step = n > 2 ? 42 : 60, y0 = 114;
+      // 3–4 Seifen müssen über der Münz-Trennlinie bleiben
+      const n = o.items.length;
+      const y0 = lux ? 116 : 110;
+      const room = payLine - 14 - y0;
+      // Mischtext steht unter dem Balken (Baseline ≥ Balkenunten + Schrift), nicht durch SEIFE/Balken.
+      const textGap = n >= 4 ? 26 : n >= 3 ? 24 : 34;
+      const stepIdeal = n >= 4 ? 33 : n > 2 ? 42 : 60;
+      const step = Math.max(30, Math.min(stepIdeal, Math.floor(room / n)));
+      const fs = n >= 4 ? 13 : n > 2 ? 14 : 15.5;
+      const barH = n >= 4 ? 11 : 12;
       o.items.forEach((it, k) => {
         const y = y0 + k * step;
         g.textAlign = 'left'; spaced(g, 2); g.fillStyle = '#9a7a52'; g.font = `600 11px ${SANS}`; g.fillText(`SEIFE ${k + 1}`, 26, y + 10); spaced(g, 0);
-        bar(it.mix, 92, y, w - 118, 12);
-        g.textAlign = 'center'; g.fillStyle = '#392920'; g.font = `500 ${n > 2 ? 14 : 15.5}px ${SANS}`;
-        g.fillText(it.mix.map((m) => `${m.soap.name} ${m.pct}`).join(' · ') + ' %', cx, y + (n > 2 ? 30 : 34), w - 40);
+        bar(it.mix, 92, y, w - 118, barH);
+        g.textAlign = 'center'; g.fillStyle = '#392920'; g.font = `500 ${fs}px ${SANS}`;
+        g.fillText(it.mix.map((m) => `${m.soap.name} ${m.pct}`).join(' · ') + ' %', cx, y + textGap, w - 36);
       });
     } else {
       // Mischung: schlanker, abgerundeter Balken
       bar(o.mix, 26, 116, w - 52, 18);
       // Zeilen: Farbpunkt, Name, Prozent rechtsbündig
-      // 4 Sorten + Form + Zusatz würden sonst in die Münze laufen (h ist nur ~301)
+      // 4 Sorten + Form + Zusatz dürfen nicht in die Münze laufen (h ist nur ~301)
       const nMix = o.mix.length;
       const extras = (o.shape ? 1 : 0) + (o.additive ? 1 : 0);
-      const tight = nMix + extras >= 5;
-      const row = tight ? 17 : 25;
+      const tight = nMix + extras >= 4;
+      const listTop = 152;
+      const listN = nMix + (o.shape ? 1 : 0);
+      const addH = o.additive ? 16 : 0;
+      const room = (payLine - 8) - listTop - addH;
+      const row = Math.max(15, Math.min(tight ? 17 : 25, listN ? Math.floor(room / Math.max(1, listN)) : 25));
       const fs = tight ? 15.5 : 18;
       o.mix.forEach((m, k) => {
-        const y = 156 + k * row;
+        const y = listTop + k * row;
         g.fillStyle = soapRgb(m.soap); g.beginPath(); g.arc(34, y - 6, tight ? 5.5 : 6.5, 0, 6.283); g.fill();
         g.strokeStyle = 'rgba(60,40,20,0.25)'; g.lineWidth = 1; g.stroke();
         g.textAlign = 'left'; g.fillStyle = '#4a3628'; g.font = `500 ${fs}px ${SANS}`; g.fillText(m.soap.name, 50, y, 140);
         g.textAlign = 'right'; g.fillStyle = '#392920'; g.font = `600 ${fs}px ${SANS}`; g.fillText(`${m.pct} %`, w - 26, y);
       });
       // Seifenform: Symbol + Name als eigene Zeile
-      const fy = 156 + nMix * row;
+      const fy = listTop + nMix * row;
       if (o.shape) {
         drawShapeIcon(g, o.shape.id, 34, fy - 6, tight ? 16 : 19, '#e3cba9', 'rgba(90,60,30,0.6)');
         g.textAlign = 'left'; g.fillStyle = '#4a3628'; g.font = `500 ${fs}px ${SANS}`; g.fillText('Form', 50, fy, 90);
@@ -270,7 +284,7 @@ export class OrderNotes {
       // Zusatzzeile nur, wenn sie über der Trennlinie zur Münze bleibt; Badge + Aufpreis stehen schon im Kopf
       if (lux) {
         const ly = yy + (o.additive ? (tight ? 16 : 22) : 0);
-        if (ly <= h - 70) {
+        if (ly <= payLine - 12) {
           g.textAlign = 'center'; g.fillStyle = '#8a6a1e'; g.font = `italic 600 ${tight ? 15 : 17}px ${SERIF}`;
           g.fillText(`${lux.badge}${lux.pay ? ' · +' + lux.pay : ''}`, cx, ly, w - 40);
         }
