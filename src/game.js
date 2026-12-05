@@ -44,6 +44,11 @@ import { KNIFE_X, SKEW_RISE, poseKnife, syncSlope } from './cutGeom.js';
 const STATION_CAM = { dir: [0, 0.58, 1], fitW: 2.4, fitH: 2.95, ly: 0.78, lz: -0.18 };   // schlankeres Dock: Schachtel und Wandregal größer im Bild
 // SS-24: näher ran beim Schneiden (~1,5× so groß auf dem Bild); das Wandregal darf aus dem Rahmen.
 const CUT_CAM = { dir: new THREE.Vector3(0.2, 1.15, 1).normalize(), fitW: 2.13, fitH: 2.6, lookDy: 0.3 };
+// Probe: gleiche Blickrichtung, etwas höherer Ausschnitt, damit Seife oben und Karton unten passen
+const SAMPLE_CAM = { dir: CUT_CAM.dir, fitW: 2.3, fitH: 3.35, lookDy: -0.12 };
+const SAMPLE_BOX_LIFT = 0.16;
+const SAMPLE_CUBES_DI = 1.1;   // 3 Spalten um die Mitte
+const SAMPLE_CUBES_DJ = 1.6;   // 4 Reihen um die Mitte  -> 12 Würfel je Scheibe
 
 const FILL_CAP = 40, FILL_MAX_KINDS = 4;     // Teile pro Füllungs-Sorte, verschiedene Füllungen
 const DRAG_LIFT = 55;                        // px: Deko schwebt so weit über dem Finger
@@ -102,7 +107,7 @@ export class Game {
           if (i >= 0) { this.placeSoap(i); return; }
         }
         if (this.stStep === 'lid') {
-          if (this.sampleCutting) { this.sampleCutDown(e); return; }
+          if (this.sampleCutting) return; // Input treibt das Küchen-Schneiden; kein Deckel
           if (this.hitBox()) { this.putLid(); return; }
         }
         if (st === 'packed') this.swipeStart(e);
@@ -144,9 +149,9 @@ export class Game {
         if (this.packages.pick(this.tapNdc, this.camera) >= 0) this.openPicker();
       } else if (this.hitBar()) this.soapIntoPackage();
     });
-    window.addEventListener('pointermove', (e) => { if (this.showcase.move(e)) return; if (this.drag) this.dragMove(e); else if (this.sampleCutting) this.sampleCutMove(e); else this.swipeMove(e); });
-    window.addEventListener('pointerup', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e); else if (this.sampleCutting) this.sampleCutUp(e); else this.swipeEnd(e); });
-    window.addEventListener('pointercancel', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e, true); else if (this.sampleCutting) this.sampleCutUp(e, true); else this.swipeEnd(e, true); });
+    window.addEventListener('pointermove', (e) => { if (this.showcase.move(e)) return; if (this.drag) this.dragMove(e); else if (this.sampleCutting) return; else this.swipeMove(e); });
+    window.addEventListener('pointerup', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e); else if (this.sampleCutting) return; else this.swipeEnd(e); });
+    window.addEventListener('pointercancel', (e) => { if (this.showcase.up(e)) return; if (this.drag) this.dragEnd(e, true); else if (this.sampleCutting) return; else this.swipeEnd(e, true); });
     // Deko: freigeschaltete aus dem Spielstand, 3D-Teile am Päckchen
     applyUnlocks(DECO_ITEMS, 'deco:');
     applyUnlocks(SOAP_SHAPES, 'shape:');
@@ -183,6 +188,8 @@ export class Game {
     this.zoomT = 0; this.zoomE = 0; this.camVersion = -1;
     this.closePos = new THREE.Vector3(); this.closeLook = new THREE.Vector3();
     this.stPos = new THREE.Vector3(); this.stLook = new THREE.Vector3(); this.stT = 0; this.stE = 0;
+    this.samplePos = new THREE.Vector3(); this.sampleLook = new THREE.Vector3();
+    this.sampleBoxLift = 0; this._sampleCamActive = false; this._sampleFinishIn = null;
 
     // Fertige Seife (Geometrie + Material einmalig; nur die Textur wechselt pro Seife)
     this.barMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0 });
@@ -191,6 +198,7 @@ export class Game {
     this.shape = DEFAULT_SHAPE;
     this.bar = new THREE.Mesh(shapeGeometry(DEFAULT_SHAPE.id), [this.barTopMat, this.barMat]);
     this.keptMaps = new Set(); this.stSoaps = []; this.stN = 0;
+    this.cutHomesReady = false; this.packHomesReady = false; this.cutShelfN = 0;
     this.bar.visible = false;
     scene.add(this.bar);
     // geschmolzene Seife in der Schale (Kegelstumpf, Höhe per Skalierung)
@@ -206,7 +214,17 @@ export class Game {
 
     // Klick-Geräusch, wenn Würfel landen
     // gelöste Würfel: aus Block-Koordinaten in die Welt (gekippte Seife), mit gleicher Lage
-    this.onCube = (x, y, z, r, g, b, id) => { this.rig.toWorld(_a.set(x, y, z), _b); loose.spawn(_b.x, _b.y, _b.z, r, g, b, id, this.rig.outer.rotation.x); };
+    this.onCube = (x, y, z, r, g, b, id) => {
+      if (this.sampleCutting) {
+        const i = Math.round(x / CUBE + (BLOCK.nx - 1) / 2);
+        const j = Math.round((y - BLOCK_BASE_Y) / CUBE - 0.5);
+        const di = Math.abs(i - (BLOCK.nx - 1) / 2);
+        const dj = Math.abs(j - (BLOCK.ny - 1) / 2);
+        if (di > SAMPLE_CUBES_DI || dj > SAMPLE_CUBES_DJ) return;
+      }
+      this.rig.toWorld(_a.set(x, y, z), _b);
+      loose.spawn(_b.x, _b.y, _b.z, r, g, b, id, this.rig.outer.rotation.x);
+    };
 
     // Bestell-Zettel am mittleren Brett + Seifenschrank
     this.notes = new OrderNotes(scene);
@@ -296,6 +314,7 @@ export class Game {
     this.dropFinished();
     setItem(this.order, 0);
     this.take.clear(); this.supply.clear(); this.stocked = false; this.pending = 0;
+    this.cutHomesReady = false; this.packHomesReady = false; this.cutShelfN = 0;
     this.additives = []; this.warnedAdd = false;
     this.soapStars = [];   // Shop-Bewertung: Sterne je fertiger Seife dieses Auftrags
     this.patElapsed = 0; this.patStarted = false; this._patShown = -1; this._mixPerfect = false;
@@ -482,10 +501,45 @@ export class Game {
 
   /** Test-Hook: eine Probenscheibe durchschneiden (Würfel fallen in die Schachtel). */
   debugSampleSlice() {
-    if (!isDebug() || !this.luxPack) return null;
-    this.luxPack.setCut(1);
-    this._completeSampleSlice();
-    return { slices: this.luxPack.slices, cubes: this.luxPack.cubeCount, done: this.luxPack.done, rich: this.luxPack.rich };
+    if (!isDebug() || !this.sampleCutting || !this.block) return null;
+    this.block.cutTo(1, this.onCube, 0);
+    this.sliceProgress = 1;
+    this.completeSlice();
+    return {
+      slices: this.luxPack ? this.luxPack.slices : 0,
+      cubes: this.loose ? this.loose.used : 0,
+      done: !!(this.luxPack && this.luxPack.done),
+      rich: !!(this.luxPack && this.luxPack.rich),
+      finishIn: this._sampleFinishIn,
+    };
+  }
+
+  /** Test-Hook: feste Regalplätze (Küche/Theke) zum Vergleich vor/nach dem Nehmen. */
+  debugShelfHomes() {
+    if (!isDebug() || !this.shelf) return null;
+    const slots = [];
+    for (let i = 0; i < 4; i++) {
+      const s = this.shelf.soaps[i];
+      const h = this.shelf.home[i];
+      slots.push({
+        i,
+        id: s ? s.id : null,
+        name: s ? s.name : null,
+        visible: !!(s && this.shelf.mesh && this.shelf.isShown && this.shelf.isShown(i)),
+        hx: h ? +h.x.toFixed(4) : null,
+        hy: h ? +h.y.toFixed(4) : null,
+        hz: h ? +h.z.toFixed(4) : null,
+      });
+    }
+    const finished = ((this.order && this.order.finished) || []).map((f, j) => ({
+      j, inBox: !!f.inBox,
+      x: f.mesh ? +f.mesh.position.x.toFixed(4) : null,
+      y: f.mesh ? +f.mesh.position.y.toFixed(4) : null,
+      z: f.mesh ? +f.mesh.position.z.toFixed(4) : null,
+      hx: f.home ? +f.home.x.toFixed(4) : null,
+      hz: f.home ? +f.home.z.toFixed(4) : null,
+    }));
+    return { cutReady: this.cutHomesReady, packReady: this.packHomesReady, n: this.cutShelfN, cutting: this.state, slots, finished };
   }
 
 
@@ -548,6 +602,7 @@ export class Game {
     this.shelf.setSoaps(list, this.shelfFracs());
     this.updateShelfSupply(list);
     this.shelf.spare.visible = false;
+    this.cutHomesReady = false;
     this.layoutKitchenShelf();
     sndWood();
     if (this.checkEnough()) this.toShelf();
@@ -688,6 +743,7 @@ export class Game {
     this.rig.reset();
     this.block.load(soap, this.supply.get(soap.id).cur);   // das vorderste (evtl. angeschnittene) Stück
     this.ui.actions([{ label: '✋ Fertig mit dieser Seife', onClick: () => this.stopCutting() }]);
+    this.loose.mesh.visible = true;
     this.loose.blockHalfX = this.block.halfX; this.loose.blockHalfZ = this.block.halfZ;
     this.loose.blockTop = this.block.topY;
     this.knife.visible = true;
@@ -732,12 +788,22 @@ export class Game {
     const p = Math.round(this.pcts[soap.id] || 0);
     if (used) { this.confetti.burst(0, BLOCK_BASE_Y + 0.2, 0.3, 80); this.ui.popup(`${soap.emoji} ${p} %`); fx.shake(0.03, 0.16); if (this.bowl) fx.punch(this.bowl, 0.06, 0.22); }
     sndThump(0.5); haptic(20);
-    const list = this.shelfSorts();
-    this.shelf.setSoaps(list, this.shelfFracs()); this.updateShelfSupply(list);
-    // das Stück fliegt sichtbar zurück auf seinen Platz im Regal (ist es alle, fliegt nichts zurück)
-    const home = list.indexOf(soap);
-    this.layoutKitchenShelf(false, home >= 0 && !usedUp ? home : -1);
-    if (home >= 0 && !usedUp) { const ang = this.rig.piecePose(this.shelf.frac[home], _t); this.shelf.flyBack(home, _t, ang); }
+    // festen Platz behalten: nur Fraktion/Zähler dieser Sorte, die anderen rühren sich nicht
+    const home = this.shelf.soaps.findIndex((s) => s && s.id === soap.id);
+    if (home >= 0) {
+      const left = this.supply.get(soap.id);
+      this.shelf.frac[home] = left && left.pieces > 0 ? Math.max(0.08, left.cur / SLICES) : 0;
+      this.shelf.setCount(home, left ? left.pieces : 0);
+      this.shelf.setSpares(home, left ? Math.max(0, left.pieces - 1) : 0);
+    }
+    // das Stück fliegt auf genau denselben Platz zurück (ist es alle, bleibt das Fach leer)
+    if (home >= 0 && !usedUp) {
+      this.layoutKitchenShelf(false, home);
+      const ang = this.rig.piecePose(this.shelf.frac[home], _t);
+      this.shelf.flyBack(home, _t, ang);
+    } else {
+      this.layoutKitchenShelf(false, -1);
+    }
     if (!this.checkEnough()) return;
     if (next >= 0) { this.toShelf(); this.pickSoap(next); return; }
     this.state = 'between';
@@ -1103,6 +1169,7 @@ export class Game {
     this.packages.reset(); this.pkgSlot = -1;
     this.packages.setBlob(SHADOW_SOAP, 0, 0, 0, 0, 0);
     for (const f of this.stSoaps) { f.inBox = false; this.glowSoap(f, false); }
+    this.packHomesReady = false;
     this.layoutFinished(false);
     this.bowl.visible = true; this.bowlShadow.visible = true;
     this.bowl.scale.set(1, 1, 1); this.bowl.position.y = 0; this.bowlShadow.scale.set(1, 1, 1);
@@ -1114,62 +1181,115 @@ export class Game {
     this.toWaiting();
   }
 
-  /** Fertige Seifen stehen aufrecht auf dem mittleren Wandbrett (Küche und Geschenktheke gleich). */
-  soapShelf(j, n, out, q) {
+  /** Maße einer zentrierten Reihe aus n Plätzen (SS-32: bis zu 4 passen auf allen Breiten). */
+  shelfMetrics(n) {
     const N = Math.max(1, n | 0);
     const sc = N >= 5 ? 0.5 : N >= 4 ? 0.56 : N === 3 ? 0.6 : 0.66;
     const len = 1.0 * sc, faceH = 0.66 * sc, pitch = len + (N >= 4 ? 0.12 : 0.16);
-    // Nur sichtbare Stücke zählen und in der Bildmitte ausrichten, sonst wandert die Reihe nach
-    // rechts aus dem Rahmen (leere Plätze für unfertige Seifen haben das vorher ausgelöst).
-    out.set(SHELF_VIEW_X + (j - (N - 1) / 2) * pitch, MIDDLE_SHELF.y + faceH / 2 + 0.014, SHELF_Z + 0.05);
-    out.w = sc;
+    return { N, sc, len, faceH, pitch };
+  }
+
+  /** Fertige Seifen stehen aufrecht auf dem mittleren Wandbrett (Küche und Geschenktheke gleich). */
+  soapShelf(j, n, out, q, z = SHELF_Z + 0.05) {
+    const L = this.shelfMetrics(n);
+    out.set(SHELF_VIEW_X + (j - (L.N - 1) / 2) * L.pitch, MIDDLE_SHELF.y + L.faceH / 2 + 0.014, z);
+    out.w = L.sc;
     if (q) q.setFromAxisAngle(_side, -Math.PI / 2);
     return out;
   }
 
+  /** Rezept-Seifen: feste Plätze, einmal beim Einräumen, zentriert nach der Anzahl Sorten. */
+  assignCutHomes() {
+    const list = (this.shelf && this.shelf.soaps) || [];
+    const n = Math.max(1, list.filter(Boolean).length);
+    this.cutShelfN = n;
+    this.cutHomesReady = true;
+    const BH = BLOCK.ny * CUBE;
+    const scS = n >= 5 ? 0.44 : n >= 4 ? 0.48 : 0.52;
+    for (let i = 0; i < list.length; i++) {
+      if (!list[i]) continue;
+      this.soapShelf(i, n, _a, null);
+      _a.y = MIDDLE_SHELF.y + (BH * scS) / 2 + 0.014;
+      this.shelf.setHome(i, _a, scS);
+    }
+  }
+
+  /** Fertige Seifen an der Theke: feste, zentrierte Plätze, einmal beim Betreten. */
+  assignPackHomes() {
+    const all = (this.order && this.order.finished) || [];
+    const n = Math.max(1, all.length);
+    this.packHomesReady = true;
+    all.forEach((f, j) => {
+      if (!f || !f.mesh) return;
+      const h = this.soapShelf(j, n, f.homePack = f.homePack || new THREE.Vector3(), _qq);
+      f.toQ = _qq.clone(); f.toS = h.w;
+      f.home = f.homePack;
+    });
+  }
+
   /**
-   * Mittleres Wandbrett: geholte Rezept-Seifen (aufrecht, antippen zum Schneiden) und fertige
-   * Seifen (auf der Längskante, wie bisher) nebeneinander. skipSupply: dieses Stück fliegt gerade
-   * zurück und bleibt unsichtbar, bis es landet.
+   * Fertige Seife in der Küche: eigene vordere Reihe (fester Platz je Auftrags-Seife),
+   * damit die Rezept-Seifen hinter ihnen nicht verrücken.
+   */
+  assignKitchenFinishedHome(f, j) {
+    const n = Math.max(1, (this.order && this.order.items && this.order.items.length) || 1);
+    const h = this.soapShelf(j, n, f.homeKitchen = f.homeKitchen || new THREE.Vector3(), _qq, SHELF_Z + 0.20);
+    f.toQ = _qq.clone(); f.toS = h.w;
+    f.home = f.homeKitchen;
+  }
+
+  /**
+   * Mittleres Wandbrett: Rezept-Seifen auf festen Plätzen (Fach bleibt leer, solange geschnitten wird)
+   * und fertige Seifen daneben/davor, ohne die Reihe neu zu zentrieren.
+   * skipSupply: dieses Stück fliegt gerade zurück und bleibt unsichtbar, bis es landet.
    */
   layoutKitchenShelf(animate = false, skipSupply = -1) {
     const o = this.order;
-    const done = ((o && o.finished) || []).filter((f) => f && f.mesh && !f.inBox);
-    const reserved = done.length;
+    const allFin = (o && o.finished) || [];
+    const done = allFin.filter((f) => f && f.mesh && !f.inBox);
     const list = (this.shelf && this.shelf.soaps) || [];
     const fly = this.shelf ? this.shelf.fly : -1;
     const back = this.shelf ? this.shelf.back : -1;
     const cuttingId = (this.state === 'cutting' || this.state === 'flying') ? (this.block && this.block.soap && this.block.soap.id) : null;
-    const supplyIdx = [];
-    if (this.shelf) {
+    if (this.shelf && this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
+
+    if (this.shelf && this.stocked && !this.inStation) {
+      if (!this.cutHomesReady) this.assignCutHomes();
       for (let i = 0; i < 4; i++) {
         const s = list[i];
-        const show = this.stocked && !this.inStation && s && this.slicesLeft(s.id) > 0
-          && i !== skipSupply && i !== fly && !(cuttingId && s.id === cuttingId);
-        if (show) supplyIdx.push(i);
+        const show = s && this.slicesLeft(s.id) > 0
+          && i !== skipSupply && i !== fly && i !== back
+          && !(cuttingId && s.id === cuttingId);
+        if (show) this.shelf.showHome(i);
         else if (i !== fly && i !== back && i !== skipSupply) this.shelf.hide(i);
       }
     }
-    const n = Math.max(1, reserved + supplyIdx.length);
-    if (this.shelf && this.shelf.rack && this.shelf.rack.deco) this.shelf.rack.deco.visible = false;
-    done.forEach((f, j) => {
-      const h = this.soapShelf(j, n, f.home = f.home || new THREE.Vector3(), _qq);
-      f.toQ = _qq.clone(); f.toS = h.w;
-      f.mesh.visible = true;
-      if (!animate) {
-        f.mesh.position.copy(f.home);
-        f.mesh.quaternion.copy(f.toQ);
-        f.mesh.scale.setScalar(f.toS);
-      }
-    });
-    const BH = BLOCK.ny * CUBE;
-    const scS = n >= 5 ? 0.44 : n >= 4 ? 0.48 : 0.52;
-    supplyIdx.forEach((i, k) => {
-      const h = this.soapShelf(reserved + k, n, _a, null);
-      _a.y = MIDDLE_SHELF.y + (BH * scS) / 2 + 0.014;
-      this.shelf.setHome(i, _a, scS);
-      if (i !== back && i !== fly) this.shelf.showHome(i);
-    });
+
+    if (this.inStation) {
+      if (!this.packHomesReady) this.assignPackHomes();
+      done.forEach((f) => {
+        if (f.homePack) f.home = f.homePack;
+        f.mesh.visible = true;
+        if (!animate && f.home) {
+          f.mesh.position.copy(f.home);
+          if (f.toQ) f.mesh.quaternion.copy(f.toQ);
+          if (f.toS) f.mesh.scale.setScalar(f.toS);
+        }
+      });
+    } else {
+      allFin.forEach((f, j) => {
+        if (!f || !f.mesh || f.inBox) return;
+        if (!f.homeKitchen) this.assignKitchenFinishedHome(f, j);
+        f.home = f.homeKitchen;
+        f.mesh.visible = true;
+        if (!animate) {
+          f.mesh.position.copy(f.home);
+          if (f.toQ) f.mesh.quaternion.copy(f.toQ);
+          if (f.toS) f.mesh.scale.setScalar(f.toS);
+        }
+      });
+    }
+
     if (!animate) return;
     const last = done[done.length - 1];
     if (!last || !last.mesh || last.inBox) return;
@@ -1472,15 +1592,84 @@ export class Game {
     haptic(12);
   }
 
-  /** Mini-Stück neben die offene Schachtel legen, Messer zeigen, auf den Wisch warten. */
+  /** Schachtel während der Probe leicht anheben, Kundenseife wandert mit. */
+  setSampleBoxLift(y) {
+    const prev = this.sampleBoxLift || 0;
+    const dy = y - prev;
+    this.sampleBoxLift = y;
+    if (!dy) return;
+    const P = TABLE_SPOT.pkg;
+    if (this.pkgSlot >= 0) {
+      _a.copy(P); _a.y += y;
+      this.packages.setBody(this.pkgSlot, _a, 0, 1);
+    }
+    for (const f of this.stSoaps || []) {
+      if (f && f.inBox && f.mesh) f.mesh.position.y += dy;
+    }
+  }
+
+  /** Gestell so über die Schachtel setzen, dass gekippte Würfel nach vorne in den Karton fallen. */
+  placeSampleRig() {
+    const P = TABLE_SPOT.pkg;
+    const lift = this.sampleBoxLift || 0;
+    const boxH = (this.pkgSlot >= 0 && this.packages.heightOf) ? this.packages.heightOf(this.pkgSlot) : PKG.h;
+    // unverschobene Kipp-Mitte, dann gewünschte Lage klar über/hinter der Schachtel,
+    // damit die Würfel sichtbar nach vorne-unten in den Karton fallen.
+    const saved = this.rig.shift.clone();
+    this.rig.shift.set(0, 0, 0);
+    this.rig.fullTiltCenter(_a, 0);
+    const midY = _a.y, midZ = _a.z;
+    this.rig.shift.copy(saved);
+    const wantY = P.y + lift + boxH + 0.88;
+    const wantZ = P.z - 0.36;
+    this.rig.setShift(P.x, wantY - midY, wantZ - midZ);
+    this.camVersion = -1;
+  }
+
+  sampleCatchBox() {
+    const P = TABLE_SPOT.pkg;
+    const lift = this.sampleBoxLift || 0;
+    const boxH = (this.pkgSlot >= 0 && this.packages.heightOf) ? this.packages.heightOf(this.pkgSlot) : PKG.h;
+    let floorY = P.y + lift + PKG.wall + 0.18 * 0.85 * 2;
+    const soap = (this.stSoaps || []).find((f) => f && f.inBox && f.mesh);
+    if (soap) floorY = soap.mesh.position.y + BAR_HALF_H * (soap.mesh.scale.y / BAR_TABLE_SCALE);
+    return {
+      x: P.x,
+      z: P.z,
+      hw: (PKG.w - 2 * PKG.wall) * 0.38,
+      hd: (PKG.d - 2 * PKG.wall) * 0.38,
+      floorY,
+      rimY: P.y + lift + boxH,
+    };
+  }
+
+  /** Große Luxusseife über der offenen Schachtel, Küchen-Schnitt (Kipp, Messer, Würfel). */
   startSampleCut(s) {
     if (!s || !this.luxPack) return;
-    this.luxPack.begin(s, TABLE_SPOT.pkg);
+    this._sampleFinishIn = null;
+    this._sampleDrop = false;
+    this.setSampleBoxLift(SAMPLE_BOX_LIFT);
+    this.placeSampleRig();
+    if (this.luxPack.beginKitchen) this.luxPack.beginKitchen(s, TABLE_SPOT.pkg);
+    else this.luxPack.begin(s, TABLE_SPOT.pkg);
     this.sampleCutting = true;
     this.sampleCutPtr = null;
+    this._sampleCamActive = true;
     document.body.classList.add('sample-cut');
-    this._showSampleKnife();
-    this.poseSampleKnife(0);
+    this.rig.reset();
+    this.block.load(s, SLICES);
+    this.block.mesh.visible = true;
+    this.loose.mesh.visible = true;
+    this.loose.blockHalfX = this.block.halfX; this.loose.blockHalfZ = this.block.halfZ;
+    this.loose.blockTop = -1;
+    if (this.loose.setCatchBox) this.loose.setCatchBox(this.sampleCatchBox());
+    this.knife.visible = true;
+    this.knifeY = this.block.topY + 0.6;
+    this.knifeZ = this.block.cutZ;
+    this.knifeX = KNIFE_X; this.knifeTilt = 0;
+    this.cutHeld = this.input.down ? 'stale' : false;
+    this.sliceProgress = 0; this.cutRaw = -1; this.returning = false; this.slicesCut = 0;
+    this.camVersion = -1;
     this.ui.hint('Nach unten wischen');
     this.stationUI();
   }
@@ -1494,101 +1683,51 @@ export class Game {
 
   /** refund = Münzen zurück und Würfel weg; sonst bleibt das Häufchen. */
   endSampleCut(refund) {
+    if (!this.sampleCutting && this._sampleFinishIn == null && !this.sampleBoxLift) {
+      document.body.classList.remove('sample-cut');
+      return;
+    }
+    const was = this.sampleCutting || this._sampleCamActive || this._sampleFinishIn != null;
+    this._sampleFinishIn = null;
+    const lift = this.sampleBoxLift || 0;
+    const pile = (!refund && this.loose && this.loose.snapshot) ? this.loose.snapshot() : [];
+    if (this.block) this.block.mesh.visible = false;
+    if (this.knife && !this.sampleCuttingKitchenKeep) this.knife.visible = false;
+    this.sampleCutting = false;
+    this.sampleCutPtr = null;
+    this.returning = false;
+    if (this.loose) {
+      if (this.loose.setCatchBox) this.loose.setCatchBox(null);
+      this.loose.clear();
+      if (this.loose.flush) this.loose.flush();
+      this.loose.mesh.visible = false;
+    }
+    if (this.rig && this.rig.setShift) this.rig.setShift(0, 0, 0);
+    this.rig.reset();
+    this.setSampleBoxLift(0);
     if (refund && this.packSample) {
       this.coins += this.packSample.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
       this.packSample = null;
       if (this.luxPack) this.luxPack.clear();
     } else if (this.luxPack) {
+      const P = TABLE_SPOT.pkg;
+      const floorY = P.y + PKG.wall + 0.18 * 0.85 * 2;
+      const landed = (pile || []).filter((c) =>
+        Math.abs(c.x - P.x) < (PKG.w / 2 - PKG.wall) &&
+        Math.abs(c.z - P.z) < (PKG.d / 2 - PKG.wall) &&
+        c.y < floorY + lift + 0.35 &&
+        c.y > floorY + lift - 0.12
+      );
+      if (this.luxPack.adopt) {
+        if (landed.length >= 4) this.luxPack.adopt(landed, P, -lift);
+        else this.luxPack.adopt(null, P, 0);
+      }
       this.luxPack.finish();
       if (this.packSample) this.packSample.rich = this.luxPack.rich;
     }
-    this.sampleCutting = false;
-    this.sampleCutPtr = null;
-    this._hideSampleKnife();
     document.body.classList.remove('sample-cut');
-    if (this.inStation) this.stationUI();
-  }
-
-  _showSampleKnife() {
-    if (!this.knife) return;
-    if (!this._knifeSaved) {
-      this._knifeSaved = {
-        parent: this.knife.parent,
-        sx: this.knife.scale.x, sy: this.knife.scale.y, sz: this.knife.scale.z,
-        vis: this.knife.visible,
-        rx: this.knife.rotation.x, ry: this.knife.rotation.y, rz: this.knife.rotation.z,
-      };
-    }
-    // Weltpose an der Theke: raus aus dem Küchen-Schneidegestell
-    if (this.knife.parent) this.knife.parent.remove(this.knife);
-    this.scene.add(this.knife);
-    this.knife.visible = true;
-    this.poseSampleKnife(this.luxPack ? (this.luxPack.cutFrac || 0) : 0);
-  }
-
-  _hideSampleKnife() {
-    if (!this.knife) return;
-    const s = this._knifeSaved;
-    if (s) {
-      this.knife.scale.set(s.sx, s.sy, s.sz);
-      this.knife.rotation.set(s.rx, s.ry, s.rz);
-      if (s.parent) s.parent.add(this.knife);
-    }
-    this.knife.visible = false;
-    this._knifeSaved = null;
-  }
-
-  poseSampleKnife(frac) {
-    if (!this.knife || !this.luxPack) return;
-    const p = this.luxPack.knifePose(frac);
-    this.knife.position.set(p.x, p.y, p.z);
-    this.knife.rotation.set(p.rx || 0, p.ry || 0, p.rz != null ? p.rz : -0.06);
-    this.knife.scale.setScalar(p.scale != null ? p.scale : 0.34);
-  }
-
-  sampleCutDown(e) {
-    if (!this.sampleCutting || !this.luxPack || this.luxPack.done) return;
-    this.sampleCutPtr = { id: e.pointerId, y0: e.clientY };
-    this.luxPack.cutFrac = 0;
-    this.poseSampleKnife(0);
-    try { e.target && e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); } catch (_) {}
-  }
-
-  sampleCutMove(e) {
-    const p = this.sampleCutPtr;
-    if (!p || e.pointerId !== p.id || !this.luxPack) return;
-    const span = Math.max(140, window.innerHeight * 0.28);
-    const frac = Math.max(0, Math.min(1, (e.clientY - p.y0) / span));
-    const through = this.luxPack.setCut(frac);
-    this.poseSampleKnife(this.luxPack.cutFrac);
-    if (through) this._completeSampleSlice();
-  }
-
-  sampleCutUp(e) {
-    const p = this.sampleCutPtr;
-    if (!p || (e && e.pointerId !== p.id)) return;
-    if (this.luxPack && this.luxPack.cutFrac >= 0.85 && !this.luxPack.done) this._completeSampleSlice();
-    else if (this.luxPack && !this.luxPack.done) {
-      this.luxPack.cutFrac = 0;
-      this.poseSampleKnife(0);
-    }
-    this.sampleCutPtr = null;
-  }
-
-  _completeSampleSlice() {
-    if (!this.luxPack || this.luxPack.done) return;
-    if (!this.luxPack.finishSlice()) return;
-    this.cutFeel(true);
-    const s = this.packSample;
-    if (this.luxPack.done) {
-      if (s) this.ui.popup(`Probe ${s.name} liegt bei`);
-      this.endSampleCut(false);
-    } else {
-      this.ui.popup('Noch eine Scheibe');
-      this.luxPack.cutFrac = 0;
-      this.poseSampleKnife(0);
-      this.stationUI();
-    }
+    this.camVersion = -1;
+    if (this.inStation && was) this.stationUI();
   }
 
   stationTile(id) {
@@ -2452,7 +2591,10 @@ export class Game {
     }
     this.deco.update(dt);
     if (this.luxPack) this.luxPack.update(dt);
-    if (this.sampleCutting && this.luxPack && !this.sampleCutPtr) this.poseSampleKnife(this.luxPack.cutFrac || 0);
+    if (this._sampleFinishIn != null) {
+      this._sampleFinishIn -= dt;
+      if (this._sampleFinishIn <= 0) { this._sampleFinishIn = null; this.endSampleCut(false); }
+    }
     let pb = -1;
     if (this.state === 'pickPkg') pb = 0;   // Standard-Päckchen hüpft
     this.packages.update(time, pb);
@@ -2467,7 +2609,7 @@ export class Game {
     if (this.state === 'pickSoap') this.bar.position.y = this.barBaseY + Math.max(0, Math.sin(time * 5)) * 0.05 * (Math.sin(time * 2.5) > 0 ? 1 : 0);
     if (this.state === 'decorFill' && !this.deco.busy) this.updateLidHint(time);
     if (this.anims.length) this.runAnims(dt);
-    if (this.state === 'cutting') this.updateCutting(dt);
+    if (this.state === 'cutting' || this.sampleCutting) this.updateCutting(dt);
     else if (this.state === 'oven') this.updateOven(dt);
     else if (this.state === 'unmolded') this.updateBar(dt, time);
   }
@@ -2532,7 +2674,7 @@ export class Game {
     }
     // Messer neigt sich kaum: ruhige, gerade Führung
     this.knifeTilt = damp(this.knifeTilt, 0, 10, dt);
-    this.refreshMix();   // Mischungs-Balken live (DOM nur bei Änderung)
+    if (!this.sampleCutting) this.refreshMix();   // Mischungs-Balken live (DOM nur bei Änderung)
     // Messer (Ursprung bei KNIFE_X) um die Schräge gedreht; knifeY ist die Schneide an der hinteren Spalte
     poseKnife(this.knife, this.knifeY, this.knifeZ, this.knifeTilt);
     this.knifeVy = dt > 0 ? (this.knifeY - prevY) / dt : 0;   // für die Würfel auf der Klinge (Block-y/s)
@@ -2549,28 +2691,35 @@ export class Game {
 
   /** Kipp-Gestell, Rutsche für die Würfel und Kamera (Nahaufnahme beim Schneiden). Pro Frame, ohne Allokation. */
   updateRigAndCamera(dt) {
-    const on = this.state === 'cutting' && this.block.mesh.visible;
+    const on = ((this.state === 'cutting' || this.sampleCutting) && this.block && this.block.mesh.visible);
     this.rig.update(dt, on);
     // Rutsche: aktuelle Schnittfläche/Stufe in Block-Koordinaten an die Würfel-Physik geben
     const sl = this.loose.slope;
-    syncSlope(this.loose, this.rig, this.block, { on: this.state === 'cutting' && !this.returning && this.knife.visible, y: this.knifeY, z: this.knifeZ, vy: this.knifeVy });
+    syncSlope(this.loose, this.rig, this.block, { on: on && !this.returning && this.knife.visible && !this._sampleDrop, y: this.knifeY, z: this.knifeZ, vy: this.knifeVy });
     sndSlide(sl.on ? this.loose.slideN : 0);
     // Kamera: weich (smootherstep) zur Nahaufnahme und zurück
     const target = on ? 1 : 0;
     this.zoomTarget = target;
     if (this.zoomT !== target) this.zoomT = target > this.zoomT ? Math.min(1, this.zoomT + dt / ZOOM_TIME) : Math.max(0, this.zoomT - dt / ZOOM_TIME);
     const e = smoother(this.zoomT);
+    if (this.sampleCutting) this._sampleCamActive = true;
+    else if (this.zoomT <= 0) this._sampleCamActive = false;
     // SS-15 Geschenktheke: eigene Kamera auf Schachtel + Regal
     const sOn = this.inStation ? 1 : 0;
     if (this.stT !== sOn) this.stT = sOn > (this.stT || 0) ? Math.min(1, (this.stT || 0) + dt / ZOOM_TIME) : Math.max(0, this.stT - dt / ZOOM_TIME);
     const se = smoother(this.stT || 0);
-    if (e === this.zoomE && se === this.stE && this.camVersion === this.camBase.version) return;
+    if (e === this.zoomE && se === this.stE && this.camVersion === this.camBase.version && !this._sampleCamActive) return;
     this.zoomE = e; this.stE = se;
     if (this.camVersion !== this.camBase.version) { this.camVersion = this.camBase.version; this.computeClose(); }
     const c = this.camera, B = this.camBase;
-    c.position.lerpVectors(B.pos, this.closePos, e);
-    _a.lerpVectors(B.look, this.closeLook, e);
-    if (se > 0) { c.position.lerp(this.stPos, se); _a.lerp(this.stLook, se); }
+    if (this._sampleCamActive) {
+      c.position.lerpVectors(this.stPos, this.samplePos, e);
+      _a.lerpVectors(this.stLook, this.sampleLook, e);
+    } else {
+      c.position.lerpVectors(B.pos, this.closePos, e);
+      _a.lerpVectors(B.look, this.closeLook, e);
+      if (se > 0) { c.position.lerp(this.stPos, se); _a.lerp(this.stLook, se); }
+    }
     c.lookAt(_a);
     c.updateMatrixWorld();
   }
@@ -2594,6 +2743,15 @@ export class Game {
     _camDir.set(...S.dir).normalize();
     const d2 = Math.max(fitW / 2 / Math.tan(hf / 2), S.fitH * (fitW / S.fitW) / 2 / Math.tan(vf / 2));
     this.stPos.copy(this.stLook).addScaledVector(_camDir, d2);
+    // Probe-Nahaufnahme: Seife über der Schachtel, Karton bleibt im Bild
+    this.rig.fullTiltCenter(this.sampleLook, 0);
+    const lift = this.sampleBoxLift || 0;
+    _b.set(P.x, P.y + lift + 0.18, P.z);
+    this.sampleLook.lerp(_b, 0.34);
+    this.sampleLook.y += SAMPLE_CAM.lookDy;
+    _camDir.copy(SAMPLE_CAM.dir);
+    const d3 = Math.max(SAMPLE_CAM.fitW / 2 / Math.tan(hf / 2), SAMPLE_CAM.fitH / 2 / Math.tan(vf / 2));
+    this.samplePos.copy(this.sampleLook).addScaledVector(_camDir, d3);
   }
 
   /** Schnitt-Feeling: knackiger Ton, Vibration, Staub, leichtes Wackeln. */
@@ -2611,6 +2769,23 @@ export class Game {
     const done = this.block.finishSlice(this.onCube);
     this.slicesCut++;
     this.cutFeel(true);
+    if (this.sampleCutting) {
+      if (this.luxPack && this.luxPack.noteSlice) this.luxPack.noteSlice();
+      const s = this.packSample;
+      if (this.luxPack && this.luxPack.done) {
+        if (s) this.ui.popup(`Probe ${s.name} liegt bei`);
+        this.returning = false;
+        this.knife.visible = false;
+        this._sampleDrop = true;
+        this._sampleFinishIn = 1.2;
+        this.stationUI();
+      } else {
+        this.ui.popup('Noch eine Scheibe');
+        this.returning = true;
+        this.stationUI();
+      }
+      return;
+    }
     if (this.slicesCut === 1) this.ui.hint('');
     if (this.slicesCut % 2 === 0 || done) this.ui.popup();
     if (done) { this.stopCutting(); return; }

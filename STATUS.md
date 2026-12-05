@@ -226,3 +226,7 @@ Die Probe wird nicht mehr automatisch eingelegt, sondern per Hand in die offene 
 ### SS-34 – Feinschliff Probe, Zettel, Gesucht
 
 Das Probenmesser liegt quer über dem Mini-Stück rechts der Schachtel (nicht daneben, ohne die Kundenseife zu überdecken). Die Würfel landen als kompaktes 2×2×2-Häufchen in der Schachtelmitte auf der gepackten Seife, klar innerhalb der Wände. Wandzettel mit 3–4 Seifen bleiben über der Münzzeile lesbar. Die Gesucht-Leiste im Seifenregal bricht auf schmalen Breiten um, alle Namen bleiben ohne Scrollen lesbar.
+
+### SS-35 – Feste Regalplätze, Probenschnitt wie in der Küche
+
+Jede Auftragsseife bekommt einmal einen festen, zentrierten Platz im Küchenregal (und an der Geschenktheke). Antippen nimmt sie nur von diesem Fach; das Fach bleibt leer, die anderen verrücken sich nicht. Zurückgelegt wird sie genau dorthin. Der Probenschnitt ist eine Küchen-Nahaufnahme: große Luxusseife über der offenen Schachtel, gleiches Gestell, Messer und Würfelphysik; abgeschnittene Würfel fallen in den Karton und bleiben als kleines Häufchen liegen. Kosten, Zurücknehmen und die +4-%-Chance (zwei Scheiben) sind unverändert.

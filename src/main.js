@@ -73,6 +73,7 @@ function layoutUI() {
 layoutUI();
 window.addEventListener('resize', layoutUI);
 window.__game = game; // Tutorial und Menü (auch in Produktion)
+window.__fx = fx;
 window.__menu = createMenu({
   getCoins: () => game.coins,
   // Bestellungen-Ansicht: echte Aufträge vom Brett; annehmen wie über den Zettel

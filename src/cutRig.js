@@ -23,6 +23,7 @@ export class CutRig {
     this.outer.add(this.inner);
     scene.add(this.outer);
     this.t = 0; this.target = 0; this.e = 0;    // Kipp-Fortschritt
+    this.shift = new THREE.Vector3();
 
     // ohne Auflage (Wunsch: kein Brett): die Seife liegt frei gekippt; keine Leiste für die Würfel
     this.lipFrontZ = -1e9;
@@ -36,7 +37,11 @@ export class CutRig {
   apply() {
     const e = this.e;
     this.outer.rotation.x = -TILT * e;
-    this.outer.position.set(this.pivot.x, this.pivot.y, this.pivot.z + FWD * e);
+    this.outer.position.set(
+      this.pivot.x + this.shift.x,
+      this.pivot.y + this.shift.y,
+      this.pivot.z + FWD * e + this.shift.z,
+    );
     this.outer.updateMatrixWorld(true);
   }
 
@@ -52,6 +57,9 @@ export class CutRig {
     if (this.e !== prev) this.apply();
     return this.e !== prev;
   }
+
+  /** Welt-Versatz des Gestells (0 = Küche über der Schale). */
+  setShift(x = 0, y = 0, z = 0) { this.shift.set(x, y, z); this.apply(); }
 
   /** Sofort aufrecht (Seife ist weg / neue kommt angeflogen). */
   reset() { this.t = 0; this.e = 0; this.apply(); }
@@ -69,7 +77,11 @@ export class CutRig {
   fullTiltCenter(out, dy = 0) {
     const c = Math.cos(-TILT), s = Math.sin(-TILT);
     const y = BH / 2 + dy, z = BD / 2;          // relativ zum Drehpunkt
-    out.set(0, this.pivot.y + y * c - z * s, this.pivot.z + FWD + y * s + z * c);
+    out.set(
+      this.shift.x,
+      this.pivot.y + this.shift.y + y * c - z * s,
+      this.pivot.z + this.shift.z + FWD + y * s + z * c,
+    );
     return out;
   }
 }

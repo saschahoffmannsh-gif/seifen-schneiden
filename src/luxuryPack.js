@@ -1,6 +1,5 @@
-// Probe an der Geschenktheke: ein Mini-Stück der Luxusseife steht neben der
-// offenen Schachtel. Man schneidet per Wisch (wie in der Küche) ein paar Würfel
-// ab, die sichtbar in die Schachtel fallen. Kein eigener Bildschirm.
+// Probe an der Geschenktheke: nach dem Küchen-Schnitt bleibt ein kleines
+// Würfelhäufchen in der offenen Schachtel (folgt dem Päckchen beim Wegwischen).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CUBE } from './config.js';
@@ -192,6 +191,62 @@ export class LuxuryPack {
       this._hideBarIn = 0.28;
     }
     return true;
+  }
+
+  /** Küchen-Schnitt über der Schachtel: kein Mini-Stück, nur Zähler und später das Häufchen. */
+  beginKitchen(soap, origin) {
+    this.clear();
+    this.lux = soap;
+    this.follow.copy(origin);
+    this.slices = 0;
+    this.cubeCount = 0;
+    this.cutFrac = 0;
+    this.mode = 'cut';
+    this.group.visible = true;
+  }
+
+  /** Eine fertige Küchen-Scheibe zählen (Würfel kommen aus der Physik). */
+  noteSlice() {
+    if (this.done) return false;
+    this.slices += 1;
+    this.cutFrac = 0;
+    return true;
+  }
+
+  /** Lose Würfel als dauerhaftes Häufchen übernehmen (folgt dem Päckchen). */
+  adopt(list, origin, dy = 0) {
+    if (origin) this.follow.copy(origin);
+    if (!this._cubeGeo) this._cubeGeo = new RoundedBoxGeometry(CUBE, CUBE, CUBE, 2, 0.008);
+    if (!this._bodyMat && this.lux) this._bodyMat = matFor(this.lux);
+    const mat = this._bodyMat;
+    const src = list && list.length ? list : null;
+    if (src) {
+      for (const c of src) {
+        const m = new THREE.Mesh(this._cubeGeo, mat);
+        m.position.set(c.x, c.y + dy, c.z);
+        this.group.add(m);
+        this.cubes.push(m);
+        this.from.push(m.position.clone());
+        this.to.push(m.position.clone());
+        this.fly.push(1);
+      }
+    } else {
+      const all = this.pileTargets(this.follow);
+      for (const dest of all) {
+        const m = new THREE.Mesh(this._cubeGeo, mat);
+        m.position.copy(dest);
+        m.position.y += dy;
+        this.group.add(m);
+        this.cubes.push(m);
+        this.from.push(m.position.clone());
+        this.to.push(m.position.clone());
+        this.fly.push(1);
+      }
+    }
+    this.cubeCount = this.cubes.length;
+    this.mode = 'pile';
+    if (this.bar) this.bar.visible = false;
+    this.group.visible = true;
   }
 
   /** Nach dem Schneiden: Reststück weg, Würfel bleiben als Häufchen. */

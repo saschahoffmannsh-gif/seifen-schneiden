@@ -77,6 +77,25 @@ export class LooseCubes {
       bladeOn: false, bladeZ: 0, bladeY: 0, bladeVy: 0, bladeX0: 0, bladeTan: 0 };   // Klinge: Ebene z, Höhe der Schneide, Geschwindigkeit (Block-y/s)
     this.dirtyMin = MAX; this.dirtyMax = -1;
     this.colMin = MAX; this.colMax = -1;
+    this.catchBox = null;             // Probe: Würfel fallen in die Schachtel statt in die Schale
+  }
+
+  /** Schachtel als Auffang (Boden + Wände). box = {x,z,hw,hd,floorY,rimY} oder null. */
+  setCatchBox(box) {
+    this.catchBox = box || null;
+    this.heights.fill(box ? box.floorY : 0);
+  }
+
+  /** Liegende und noch fliegende Würfel als einfache Liste (für das Häufchen nach der Probe). */
+  snapshot() {
+    const out = [], col = new THREE.Color();
+    for (let i = 0; i < this.used; i++) {
+      if (!this.state[i]) continue;
+      const o = i * 3;
+      this.mesh.getColorAt(i, col);
+      out.push({ x: this.pos[o], y: this.pos[o + 1], z: this.pos[o + 2], r: col.r, g: col.g, b: col.b });
+    }
+    return out;
   }
 
   /** Einen Würfel aus dem Pool holen. Ist der Pool voll, wird der älteste recycelt. */
@@ -107,6 +126,12 @@ export class LooseCubes {
       this.vel[o + 1] =  m[1] * side - m[5] * along + m[9] * pop;
       this.vel[o + 2] =  m[2] * side - m[6] * along + m[10] * pop;
       this.stick[i] = sl.bladeOn ? BLADE.stick[0] + Math.random() * (BLADE.stick[1] - BLADE.stick[0]) : 0;
+      // Probe: extra Schwung nach vorne-unten, damit die Würfel sichtbar in den Karton fallen
+      if (this.catchBox) {
+        this.vel[o + 1] -= 1.35;
+        this.vel[o + 2] += 0.4;
+        this.stick[i] = 0;
+      }
     } else {
       this.vel[o] = (Math.random() - 0.5) * 0.25;
       this.vel[o + 1] = 0.15 + Math.random() * 0.35;
@@ -150,8 +175,10 @@ export class LooseCubes {
       }
 
       // 1b) schräge Seife: auf der Schnittfläche rutschen, an der Stufe der angeschnittenen Scheibe
-      //     und an der Brett-Leiste kippen/purzeln, unten frei in die Schale fallen
-      if (this.slope.on) {
+      //     und an der Brett-Leiste kippen/purzeln, unten frei in die Schale fallen.
+      //     Probe: unterhalb des Kartonrands ist die Seife vorbei — frei in die Schachtel fallen.
+      const fallingIn = this.catchBox && y < this.catchBox.rimY + 0.25;
+      if (this.slope.on && !fallingIn) {
         const sl = this.slope, e = sl.inv;
         const lx = e[0] * x + e[4] * y + e[8] * z + e[12];
         const ly = e[1] * x + e[5] * y + e[9] * z + e[13];
@@ -214,7 +241,18 @@ export class LooseCubes {
         }
       }
 
-      // 2) Schalenwand (Kegel): schräge Normale, milder Bounce, an der Wand zur Mitte rutschen
+      // 2) Schachtel (Probe) oder Schalenwand (Küche)
+      const box = this.catchBox;
+      if (box) {
+        if (y < box.rimY + 0.25) {
+          const minX = box.x - box.hw, maxX = box.x + box.hw;
+          const minZ = box.z - box.hd, maxZ = box.z + box.hd;
+          if (x < minX) { x = minX; if (V[o] < 0) V[o] *= -0.18; }
+          else if (x > maxX) { x = maxX; if (V[o] > 0) V[o] *= -0.18; }
+          if (z < minZ) { z = minZ; if (V[o + 2] < 0) V[o + 2] *= -0.18; }
+          else if (z > maxZ) { z = maxZ; if (V[o + 2] > 0) V[o + 2] *= -0.18; }
+        }
+      } else {
       const maxR = BOWL.floorR + Math.min(Math.max(y, 0), BOWL.height) * slope - HALF;
       const rr = x * x + z * z;
       if (rr > maxR * maxR) {
@@ -232,6 +270,7 @@ export class LooseCubes {
         const boost = 2.4 * h;
         V[o] += (x / r) * tr * boost; V[o + 1] += ty * boost; V[o + 2] += (z / r) * tr * boost;
         V[o] *= 0.98; V[o + 2] *= 0.98;
+      }
       }
 
       // 3) Boden bzw. Höhenfeld der schon liegenden Würfel
@@ -262,8 +301,9 @@ export class LooseCubes {
           const dl = Math.sqrt(dx * dx + dz * dz) || 1;
           dx /= dl; dz /= dl;
           // leicht nach außen rollen (weg von der Mitte), damit sich die Schale füllt
-          const rl = Math.sqrt(x * x + z * z);
-          if (rl > 1e-3) { dx += (x / rl) * PILE.outward; dz += (z / rl) * PILE.outward; }
+          const ox = box ? x - box.x : x, oz = box ? z - box.z : z;
+          const rl = Math.sqrt(ox * ox + oz * oz);
+          if (rl > 1e-3) { dx += (ox / rl) * PILE.outward; dz += (oz / rl) * PILE.outward; }
           const sp = PILE.slideSpeed + Math.random() * 0.25;
           V[o] = V[o] * 0.3 + dx * sp; V[o + 2] = V[o + 2] * 0.3 + dz * sp;
           S[o] = dz * 9; S[o + 2] = -dx * 9;      // kippt in Rutschrichtung
@@ -273,6 +313,14 @@ export class LooseCubes {
           const damp = spd2pre > 0.20 ? 0.93 : spd2pre > 0.06 ? 0.87 : 0.78;
           V[o] *= damp; V[o + 2] *= damp;
           S[o] *= 0.82; S[o + 1] *= 0.82; S[o + 2] *= 0.82;
+          if (box) {
+            const bx = x - box.x, bz = z - box.z;
+            const rl = Math.sqrt(bx * bx + bz * bz);
+            if (rl > 0.06) {
+              const pull = rl * 5.5 * h;
+              V[o] -= (bx / rl) * pull; V[o + 2] -= (bz / rl) * pull;
+            }
+          } else {
           const rl = Math.sqrt(x * x + z * z);
           if (rl > 0.42) {
             const pull = (rl - 0.32) * 6.0 * h;
@@ -281,6 +329,7 @@ export class LooseCubes {
           if (Math.abs(x) > 0.52) V[o] -= Math.sign(x) * (Math.abs(x) - 0.48) * 10 * h;
           // zu weit vorn in der Schale: etwas nach hinten zur Mitte ziehen
           if (z > 0.22) V[o + 2] -= (z - 0.12) * 1.8 * h;
+          }
           const spd2 = V[o] * V[o] + V[o + 2] * V[o + 2];
           if (this.activeCount > ACTIVE_CAP && y < 0.5 && spd2 < 0.55) {
             P[o] = x; P[o + 1] = y; P[o + 2] = z; this.settle(i); continue;
@@ -334,7 +383,7 @@ export class LooseCubes {
       const nx = cx + NB_X[d], nz = cz + NB_Z[d];
       if (nx < 0 || nz < 0 || nx >= GRID || nz >= GRID) continue;
       const wx = (nx + 0.5) * CUBE - GRID_OFF, wz = (nz + 0.5) * CUBE - GRID_OFF;
-      if (wx * wx + wz * wz > limR * limR) continue;
+      if (!this.catchBox && wx * wx + wz * wz > limR * limR) continue;
       const drop = (h - this.heights[nz * GRID + nx]) * NB_W[d]; // diagonal weiter weg -> Gefälle kleiner
       if (drop > bestDrop) { bestDrop = drop; best = nz * GRID + nx; }
     }
@@ -414,6 +463,8 @@ export class LooseCubes {
     this.state.fill(0); this.type.fill(-1); this.cell.fill(-1); this.heights.fill(0); this.hops.fill(0); this.lastCell.fill(-1); this.sliding.fill(0);
     this.typeCounts.fill(0);
     this.next = 0; this.used = 0; this.activeCount = 0; this.mesh.count = 0;
+    if (this.catchBox) this.heights.fill(this.catchBox.floorY);
+    this.dirtyMin = 0; this.dirtyMax = MAX - 1;
     this.mesh.instanceMatrix.clearUpdateRanges();
     this.mesh.instanceMatrix.needsUpdate = true;
   }
