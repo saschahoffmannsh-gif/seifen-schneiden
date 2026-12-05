@@ -1,7 +1,7 @@
 // Gemaltes Seifenregal (SS-20): 2D-Panorama, Schrank fest in der Welt,
 // Kamera fährt beim Wischen mit Schwung und Endanschlag.
 import { SOAP_LIST, SHELF_SOAP_LIST, SHELF_SOAP_BY_ID } from './soaps.js';
-import { LUXURY_SOAPS, LUX_BY_ID, luxVisible, luxBuyable, isLuxUnlocked } from './luxury.js';
+import { LUXURY_SOAPS, LUX_BY_ID, luxVisible, luxBuyable, isLuxUnlocked, labStock } from './luxury.js';
 import { luxuryThumb, luxCss } from './luxuryLooks.js';
 import { progressInfo } from './progress.js';
 import { ICON, rich } from './icons.js';
@@ -287,7 +287,10 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
         const gated = !open && !luxBuyable(s, lvl);
         const cls = [!open ? 'locked' : '', need && need.has(s.id) ? 'need' : '', chosen.has(s.id) ? 'sel' : ''].filter(Boolean).join(' ');
         const sub = open ? s.name : (gated ? 'Stufe ' + s.minLevel : s.cost + ' 🪙');
-        return `<button type="button" class="lx-chip ${cls}" data-key="${s.key}"><img src="${luxuryThumb(s, 72, 116)}" alt=""><b>${sub}</b></button>`;
+        // SS-36: Proben-Vorrat aus dem Labor als kleines Abzeichen
+        const n = open ? labStock(s.key) : 0;
+        const badge = open ? `<em class="lx-n${n ? '' : ' zero'}" aria-label="${n} Proben im Vorrat">${n}</em>` : '';
+        return `<button type="button" class="lx-chip ${cls}" data-key="${s.key}"><img src="${luxuryThumb(s, 72, 116)}" alt=""><b>${sub}</b>${badge}</button>`;
       }).join('')
       + '</div></div>';
     for (const b of el.querySelectorAll('.lx-chip')) {
@@ -306,7 +309,12 @@ export function mountApothecary(canvas, getItems, hooks = {}) {
       haptic(8);
       return;
     }
-    if (!pick) { updatePickHint('Die nimmst du, wenn ein Auftrag sie braucht'); return; }
+    if (!pick) {
+      const n = labStock(s.key);
+      updatePickHint(n ? `${s.name}: ${n} ${n === 1 ? 'Probe' : 'Proben'} im Vorrat · Anteile nimmst du für Aufträge` : `Proben von ${s.name} stellst du im Labor her`);
+      clearTimeout(flashT); flashT = setTimeout(() => updatePickHint(), 2400);
+      return;
+    }
     const id = s.id;
     if (pick.need.has(id)) {
       if (chosen.has(id)) { chosen.delete(id); sndWood(0, 0.5); haptic(6); updatePickHint(); maybeComplete(); return; }

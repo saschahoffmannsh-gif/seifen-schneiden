@@ -230,3 +230,21 @@ Das Probenmesser liegt quer über dem Mini-Stück rechts der Schachtel (nicht da
 ### SS-35 – Feste Regalplätze, Probenschnitt wie in der Küche
 
 Jede Auftragsseife bekommt einmal einen festen, zentrierten Platz im Küchenregal (und an der Geschenktheke). Antippen nimmt sie nur von diesem Fach; das Fach bleibt leer, die anderen verrücken sich nicht. Zurückgelegt wird sie genau dorthin. Der Probenschnitt ist eine Küchen-Nahaufnahme: große Luxusseife über der offenen Schachtel, gleiches Gestell, Messer und Würfelphysik; abgeschnittene Würfel fallen in den Karton und bleiben als kleines Häufchen liegen. Kosten, Zurücknehmen und die +4-%-Chance (zwei Scheiben) sind unverändert.
+
+### SS-36 – Labor: Proben selbst herstellen
+
+Eigene Menükachel „Labor“ (ab Stufe 5, danach Menü in 3+2 Kacheln). Das Labor ist ein 3D-Raum im Stil von Küche und Theke (Holzwand, Lichterkette, lila Wandschrank, gleiche Kamera) mit Kupferkessel auf Messingständer, Holzform, Messingwaage und einem Brett mit sieben Zusatz-Gläsern. Untere Leiste: Sorte wählen (gesperrte Sorten grau mit Stufe, nicht freigeschaltete mit Freischalt-Preis), Herstellpreis, Vorrat, Knopf „Herstellen“.
+
+Ablauf Herstellen: Münzen weg, Vorrat +4 sofort gespeichert; Animation ca. 5,6 s (Glas rieselt in den Kessel, Masse färbt sich, Kessel gießt in die Form – Oberfläche bleibt beim Kippen waagerecht –, fertige Luxusseife springt heraus). Das Labor führt nie selbst in einen anderen Raum, zurück geht es ins Menü. Die einmalige Freischaltung der Sorten (Stufe 5–13, bisherige Preise) bleibt.
+
+| Sorte | alter Probenpreis | Herstellen (4 Proben) |
+| --- | --- | --- |
+| Aloe Vera | 12 | 30 |
+| Gold | 18 | 50 |
+| Perle | 20 | 55 |
+| Seide | 22 | 60 |
+| Rosengold | 26 | 70 |
+| Platin | 30 | 80 |
+| Diamantstaub | 36 | 100 |
+
+Verpacken: Probenkacheln zeigen „Vorrat N“ statt Münzpreis, ohne Vorrat „Im Labor herstellen“ (Antippen gibt einen Hinweis). Die Probe wird weiter per Hand in 2 Scheiben geschnitten; abgezogen wird sie erst beim Verschicken, Zurücknehmen kostet nichts. Seifenregal-Leiste: Vorrats-Abzeichen je Sorte, Hinweis auf das Labor. Spielstand: neues Feld `labStock` { sorte: anzahl }, fehlt es in alten Ständen, ist der Vorrat leer (max. 12 je Sorte). Chancen-Logik (`sampleChance`, `rollLuxuryAnteil`) unverändert.

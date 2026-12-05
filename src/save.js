@@ -58,6 +58,20 @@ export const save = {
   /** SS-31: Tagesziele { day: 'YYYY-MM-DD', goals: [...] }. */
   get daily() { return data.daily && typeof data.daily === 'object' ? data.daily : null; },
   set daily(v) { data.daily = v; this.flush(); },
+  /**
+   * SS-36: im Labor hergestellte Luxus-Proben je Sorte { key: Anzahl }.
+   * Alte Spielstände haben das Feld nicht: dann einfach leerer Vorrat.
+   */
+  labStock(key) {
+    const m = data.labStock;
+    const n = m && typeof m === 'object' ? m[key] : 0;
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  },
+  setLabStock(key, n) {
+    if (!data.labStock || typeof data.labStock !== 'object') data.labStock = {};
+    data.labStock[key] = Math.max(0, Math.floor(+n || 0));
+    this.flush();
+  },
   flush() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* privat-Modus: egal */ } },
 };
 

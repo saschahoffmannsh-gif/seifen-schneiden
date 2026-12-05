@@ -16,7 +16,8 @@ import icoOrders from './assets/home/orders.webp';
 import icoShelf from './assets/home/shelf.webp';
 import icoKitchen from './assets/home/kitchen.webp';
 import icoPack from './assets/home/pack.webp';
-const HOME_ICONS = { orders: icoOrders, shelf: icoShelf, kitchen: icoKitchen, pack: icoPack };
+import icoLab from './assets/home/lab.webp';
+const HOME_ICONS = { orders: icoOrders, shelf: icoShelf, kitchen: icoKitchen, pack: icoPack, lab: icoLab };
 import { avatarStyle } from './avatars.js';
 import { listFriends, friendState, prefHints, getCustomer, KIND_META, patienceScale } from './customers.js';
 import { dailyProgress } from './daily.js';
@@ -24,7 +25,8 @@ import { patienceTiming } from './challenge.js';
 import { soapCss } from './cabinet.js';
 import { mountApothecary } from './apothecary.js';
 import { shapeIconURL, DEFAULT_SHAPE } from './shapes.js';
-import { LUXURY_SOAPS, samplesOf } from './luxury.js';
+import { LUXURY_SOAPS, samplesOf, labVisible, LAB_MIN_LEVEL } from './luxury.js';
+import { mountLabRoom } from './labRoom.js';
 // Kunden-Porträts (4×4-Blatt, generiert): Name -> Zelle
 const CARD_COLORS = ['c-mint', 'c-sun', 'c-lilac', 'c-peach', 'c-sky'];
 const KIND_ICON = { gift: 'gift', rush: 'bolt', bulk: 'crate' };
@@ -84,6 +86,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       : `Stufe ${pr.level}, ${pr.into} von ${pr.need} Erfahrung, ${getCoins()} Münzen, ${pr.unlocked} von ${pr.total} Sorten`);
     packBadge();
     shelfBadge();
+    labTile();
     renderGoals();
     placeSoaps();
   }
@@ -193,6 +196,13 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     },
   });
   window.__apothecary = apo;
+  // SS-36: Labor (eigene Kachel ab Stufe 5); stellt Luxus-Proben für das Verpacken her
+  const labRoomApi = mountLabRoom({
+    getCoins,
+    make: (soap) => (rooms && rooms.labMake ? rooms.labMake(soap) : { ok: false }),
+    offerLux: (soap) => { if (rooms && rooms.offerLux) rooms.offerLux(soap); },
+  });
+  window.__labRoom = labRoomApi;
   for (const b of start.querySelectorAll('.tile')) {
     const img = b.querySelector('img');
     if (img && HOME_ICONS[b.dataset.tile]) img.src = HOME_ICONS[b.dataset.tile];
@@ -207,6 +217,11 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       }, 320);
       if (t === 'orders' && board) setTimeout(openOrders, 220);
       if (t === 'shelf') setTimeout(openShelf, 220);
+      if (t === 'lab') setTimeout(() => {
+        if (!start.classList.contains('open')) return;
+        if (!labVisible()) { toast(`Das Labor öffnet ab Stufe ${LAB_MIN_LEVEL}`); return; }
+        openLab();
+      }, 220);
       if (t === 'pack' && rooms) setTimeout(() => {
         if (!start.classList.contains('open')) return;
         if (rooms.packReady()) { hide(); rooms.enterPack(); } else toast('Noch keine fertige Seife – erst in der Küche eine machen');
@@ -232,6 +247,15 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     b.classList.toggle('pick', on);
     if (on) b.dataset.pick = `${info.customer}: Seifen wählen`; else delete b.dataset.pick;
     b.setAttribute('aria-label', on ? `Seifenregal – Seifen für ${info.customer}s Bestellung wählen` : 'Seifenregal');
+  }
+  // Labor-Kachel: erst ab Stufe 5 (bzw. sobald eine Luxusseife frei ist); 5 Kacheln -> 3er-Raster
+  function labTile() {
+    const b = start.querySelector('.tile.t-lab');
+    if (!b) return;
+    const on = labVisible();
+    b.hidden = !on;
+    const grid = $('home-grid');
+    if (grid) grid.classList.toggle('five', on);
   }
   // Verpacken-Kachel: Abzeichen, wenn eine fertige Seife wartet
   function packBadge() {
@@ -340,6 +364,16 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   }
   if ($('book-back')) $('book-back').onclick = closeBook;
 
+  function openLab() {
+    start.classList.remove('orders', 'shelf', 'book');
+    if (apo) apo.stop();
+    start.classList.add('lab');
+    labRoomApi.open();
+    requestAnimationFrame(() => labRoomApi.layout());
+  }
+  function closeLab() { start.classList.remove('lab'); labRoomApi.close(); refreshStart(); }
+  $('lab-back').onclick = closeLab;
+
   function openShelf() {
     start.classList.remove('orders');
     start.classList.add('shelf');
@@ -349,7 +383,8 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   $('shelf-back').onclick = closeShelf;
 
   function show() {
-    start.classList.remove('orders', 'shelf', 'book');
+    if (start.classList.contains('lab')) labRoomApi.close();
+    start.classList.remove('orders', 'shelf', 'book', 'lab');
     if (apo) apo.stop();
     const home = started;   // aus dem Spiel zurück: direkt ins Hauptmenü
     slide.reset();
@@ -526,7 +561,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   else show();
 
   return {
-    show, hide, refresh: refreshStart, goHome, openOrders, openShelf, closeOrders, closeShelf, openBook, toast, showDailyPop,
+    show, hide, refresh: refreshStart, goHome, openOrders, openShelf, closeOrders, closeShelf, openBook, toast, showDailyPop, openLab, closeLab,
     get open() { return start.classList.contains('open'); },
     /** Startbildschirm deckt das Spiel komplett ab (nach dem Einblenden) -> Spielszene nicht rendern. */
     covers() { return start.classList.contains('open') && performance.now() - openedAt > 600; },

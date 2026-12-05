@@ -87,6 +87,7 @@ window.__menu = createMenu({
     takeSoaps: () => game.takeSoaps(),
     offerSort: (soap) => game.offerSort(soap),
     offerLux: (soap) => game.offerLux(soap),
+    labMake: (soap) => game.labMake(soap),
     shelfContents: () => {
       if (game.needsSoaps) {
         const o = game.order, bars = barsNeeded(o);

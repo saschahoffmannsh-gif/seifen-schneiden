@@ -1189,3 +1189,109 @@ div.st-step { animation: stPulse 2.4s var(--ease) infinite; }
 /* SS-33b: beim Probenschneiden die drei Pack-Kacheln aus, mehr Platz zum Wischen */
 body.sample-cut .st-tiles { display: none; }
 body.sample-cut .st-probe { padding-bottom: 2px; }
+
+/* ---------- SS-36: Labor (Menü-Kachel ab Stufe 5, Vollbild-Raum mit 3D-Szene und Leiste unten) ---------- */
+.t-lab { --t-l: #fff6c8; --t: #ffe07a; --t-d: #f5bd3a; }
+.home-grid .tile:nth-child(5) { animation-delay: .28s; }
+.tile[hidden] { display: none !important; }
+#start.home .home-grid.five {
+  --tile: min(124px, calc((100vw - 44px - 20px) / 3), calc((100dvh - var(--sa-top) - var(--sa-bottom) - 540px) / 2));
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+  width: calc(var(--tile) * 3 + 20px); max-width: 100%;
+}
+.home-grid.five .tile { border-radius: 22px; padding: 4px 3px 7px; gap: 0; }
+.home-grid.five .tile img { width: 62%; }
+.home-grid.five .tile span { font-size: min(16px, calc(var(--tile) * .135)); letter-spacing: 0; }
+
+#start.lab .st-inner { display: none; }
+#start.lab .lab-view {
+  position: absolute; inset: 0; z-index: 2; display: block;
+  height: 100%; max-height: 100dvh; padding: 0; background: #d8c3a6; overflow: hidden;
+}
+#lab-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 0; }
+#start.lab .lab-head {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 3; width: auto; max-width: none;
+  padding: calc(var(--sa-top) + 12px) 16px 0; pointer-events: none;
+}
+#lab-back { position: absolute; left: 16px; top: calc(50% + (var(--sa-top) + 12px) / 2); transform: translateY(-50%); pointer-events: auto; }
+#lab-back .ic { --b: var(--sun); --b-l: var(--sun-l); --b-d: var(--sun-d); color: var(--ol); }
+.lab-title { background: linear-gradient(180deg, #ffe0b8, #f4b073 55%, #d98545) !important; pointer-events: none; }
+.lab-coins {
+  position: absolute; right: 14px; top: calc(50% + (var(--sa-top) + 12px) / 2); transform: translateY(-50%);
+  display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 11px 0 5px; border-radius: 999px;
+  background: #fffdf6; border: 3px solid var(--ol); box-shadow: 0 3px 0 var(--ol-a);
+  font: 400 17px/1 var(--f-display); color: var(--ol); font-variant-numeric: tabular-nums;
+}
+.lab-coins .coin { width: 24px; height: 24px; }
+.lab-dock {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  padding: 0 10px calc(var(--sa-bottom) + 10px);
+  display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none;
+}
+.lab-dock > * { pointer-events: auto; }
+.ld-panel {
+  width: min(100%, 440px); box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
+  padding: 6px; border-radius: 22px; background: #fffdf6; border: 3px solid var(--ol);
+  box-shadow: 0 4px 0 var(--ol), 0 10px 18px rgba(60, 25, 70, .22);
+}
+.ld-strip { border-radius: 16px !important; }
+.ld-thumb { flex: none; width: 22px; height: 34px; object-fit: cover; border-radius: 5px; border: 2px solid var(--ol); }
+.ld-strip .st-name { font-size: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.ld-stock { flex: none; display: inline-flex; align-items: baseline; gap: 4px; margin-left: 4px; padding: 2px 9px 3px; border-radius: 999px; background: #fff; border: 2px solid var(--ol); font: 600 12px/1 var(--f-body); color: var(--ink-2); }
+.ld-stock b { font: 400 16px/1 var(--f-display); color: var(--ol); }
+.ld-stock.lock { color: #7a6390; }
+.ld-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ld-chip {
+  min-width: 0; padding: 4px 1px 5px; border-radius: 12px; border: 2.5px solid var(--ol);
+  background: linear-gradient(180deg, #fffdf4, #f7ecd0); color: var(--ol);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; box-shadow: 0 2px 0 var(--ol-a);
+  transition: transform .12s var(--ease);
+}
+.ld-chip:active { transform: scale(.95); }
+.ld-chip img { width: 22px; height: 33px; object-fit: cover; border-radius: 5px; border: 1.5px solid rgba(60, 34, 70, .25); }
+.ld-chip b { font: 600 9.5px/1.1 var(--f-body); text-align: center; min-height: 1.1em; white-space: nowrap; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ld-chip small { display: inline-flex; align-items: center; gap: 1px; font: 700 9.5px/1 var(--f-body); color: var(--ink-3); white-space: nowrap; }
+.ld-chip small .ic { width: 10px; height: 10px; }
+.ld-n { font-style: normal; min-width: 22px; text-align: center; padding: 2px 5px 3px; border-radius: 999px; background: var(--mint-d); color: #fff; border: 2px solid var(--ol); font: 400 12px/1 var(--f-display); text-shadow: 0 1px 0 var(--ol); }
+.ld-n.zero { background: #d9cfe0; }
+.ld-chip.sel { border-color: #f6a91a; background: #fff8dc; box-shadow: 0 0 0 3px #ffd43b, 0 2px 0 var(--ol-a); }
+.ld-chip.locked img, .ld-chip.gated img { filter: grayscale(.6) opacity(.7); }
+.ld-chip.gated { background: #efe8f2; }
+.ld-chip.gated small { font-size: 8.5px; color: #7a6390; }
+.ld-chip:disabled { opacity: .7; }
+.ld-info { text-align: center; font: 600 12px/1.25 var(--f-body); color: var(--ink-2); padding: 0 4px 1px; }
+.ld-info b { color: var(--ol); }
+.ld-make { min-width: min(80%, 300px); min-height: 50px; gap: 10px; font: 400 21px/1 var(--f-display); }
+.ld-make b { font: inherit; }
+.ld-cost { display: inline-flex; align-items: center; gap: 3px; padding: 3px 10px 4px 5px; border-radius: 999px; background: #fffdf6; color: var(--ol); text-shadow: none; border: 2.5px solid var(--ol); font: 400 18px/1 var(--f-display); }
+.ld-cost .coin { width: 20px; height: 20px; }
+.ld-make .ic { width: 20px; height: 20px; }
+.ld-make.poor { --b: #d9cfe0; --b-l: #ece6f1; --b-d: #c2b5cc; --b-e: #9d8ca9; border-color: #8f7a9e; }
+.lab-pop {
+  position: absolute; left: 50%; top: calc(var(--sa-top) + 92px); z-index: 4;
+  transform: translate(-50%, -8px) scale(.92); opacity: 0; pointer-events: none;
+  padding: 7px 16px 9px; border-radius: 999px; border: 3px solid var(--ol); background: #fffaf0;
+  font: 600 14.5px/1.2 var(--f-body); color: var(--ol); box-shadow: 0 4px 0 var(--ol), 0 8px 14px rgba(60, 25, 70, .2);
+  transition: opacity .22s, transform .3s var(--ease-back); white-space: nowrap; max-width: 92%;
+}
+.lab-pop.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.lab-pop b { font: 400 18px/1 var(--f-display); }
+.lab-pop .coin { width: 16px; height: 16px; vertical-align: -3px; }
+.lab-pop.good { background: linear-gradient(180deg, #e9ffe9, #b9f0c6); }
+.lab-pop.warn { background: #ffe6ea; }
+@media (max-width: 380px) {
+  .ld-chip img { width: 20px; height: 32px; }
+  .ld-chip b { font-size: 8px; letter-spacing: -.02em; }
+  .ld-make { min-height: 50px; font-size: 19px; }
+  .ld-info { font-size: 11px; }
+}
+/* SS-36: Proben-Kachel beim Verpacken mit leerem Vorrat */
+.sp.empty { background: #f3eef5; }
+.sp.empty img { filter: grayscale(.55) opacity(.6); }
+.sp.empty small { white-space: normal; text-align: center; justify-content: center; line-height: 1.05; font-size: 8.5px; color: #a23d62; }
+/* SS-36: Vorrats-Abzeichen an den Luxus-Chips im Seifenregal */
+.lx-chip { position: relative; }
+.lx-n { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: var(--mint-d); color: #fff; border: 2px solid var(--ol); font: 400 11px/1 var(--f-display); font-style: normal; }
+.lx-n.zero { background: #d9cfe0; }
+.shelf-lux .lx-row { padding-top: 5px; }
+.lx-n { top: -4px; right: -4px; }

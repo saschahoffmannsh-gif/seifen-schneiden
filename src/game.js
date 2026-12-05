@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { BLOCK, BOWL, CUBE, CUT, OVEN_SECONDS, BLOCK_BASE_Y, SLICES, MOULD_CUBES, PCT_PER_SLICE } from './config.js';
 import { SOAP_BY_ID } from './soaps.js';
-import { LUXURY_SOAPS, applyLuxuryUnlocks, luxVisible, luxBuyable, luxuryUnlockedBetween, recordSample, rememberLastLux, isLuxury, LUX_SAVE_PREFIX, LUX_BY_KEY } from './luxury.js';
+import { LUXURY_SOAPS, applyLuxuryUnlocks, luxVisible, luxBuyable, luxuryUnlockedBetween, recordSample, rememberLastLux, isLuxury, LUX_SAVE_PREFIX, LUX_BY_KEY, labStock, takeLabSample, addLabSamples, labRoom, LAB_BATCH } from './luxury.js';
 import { luxuryThumb, luxMetal, luxRough } from './luxuryLooks.js';
 import { LuxuryPack } from './luxuryPack.js';
 import { makeMarbleTexture } from './marble.js';
@@ -491,12 +491,11 @@ export class Game {
     if (!s) return { ok: false };
     s.unlocked = true;
     if (!this.packSample) {
-      if (this.coins < s.sampleCost) { this.coins += s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins); }
-      this.coins -= s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
+      if (labStock(s.key) <= 0) addLabSamples(s.key, LAB_BATCH);   // Test: Vorrat aus dem Labor
       this.packSample = s;
     }
     this.startSampleCut(s);
-    return { ok: true, key: s.key, coins: this.coins, step: this.stStep };
+    return { ok: true, key: s.key, coins: this.coins, stock: labStock(s.key), step: this.stStep };
   }
 
   /** Test-Hook: eine Probenscheibe durchschneiden (Würfel fallen in die Schachtel). */
@@ -1551,13 +1550,20 @@ export class Game {
       return [{ kind: 'lux', item: s, id: s.key, name: s.name, thumb: luxuryThumb(s, 96, 154),
         locked: false, sub: 'beiliegen', sel: true, done: true }];
     }
-    return LUXURY_SOAPS.map((s) => ({
-      kind: 'lux', item: s, id: s.key, name: s.name, thumb: luxuryThumb(s, 96, 154),
-      locked: !s.unlocked, cost: s.cost, sampleCost: s.sampleCost,
-      minLevel: s.minLevel, gated: !s.unlocked && !luxBuyable(s, lvl),
-      sub: s.unlocked ? `−${s.sampleCost}` : (luxBuyable(s, lvl) ? `${s.cost}` : `Stufe ${s.minLevel}`),
-      sel: !!(this.packSample && this.packSample.key === s.key),
-    }));
+    // SS-36: Proben kommen aus dem Labor-Vorrat (kein Münzpreis mehr beim Packen)
+    return LUXURY_SOAPS.map((s) => {
+      const sel = !!(this.packSample && this.packSample.key === s.key);
+      const n = labStock(s.key);
+      return {
+        kind: 'lux', item: s, id: s.key, name: s.name, thumb: luxuryThumb(s, 96, 154),
+        locked: !s.unlocked, cost: s.cost, stock: n,
+        minLevel: s.minLevel, gated: !s.unlocked && !luxBuyable(s, lvl),
+        empty: s.unlocked && n <= 0 && !sel,
+        sub: !s.unlocked ? (luxBuyable(s, lvl) ? `${s.cost}` : `Stufe ${s.minLevel}`)
+          : sel ? 'liegt bei' : n > 0 ? `Vorrat ${n}` : 'Im Labor herstellen',
+        sel,
+      };
+    });
   }
 
   stationProbe(x) {
@@ -1584,11 +1590,12 @@ export class Game {
       this.ui.popup('Eine Probe reicht – zuerst die andere zurücknehmen');
       return;
     }
-    if (this.coins < s.sampleCost) { sndBuzz(); this.ui.popup('Nicht genug Münzen'); return; }
-    this.coins -= s.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
+    // SS-36: aus dem Labor-Vorrat (abgezogen wird erst beim Verschicken, Zurücknehmen kostet nichts)
+    const n = labStock(s.key);
+    if (n <= 0) { sndBuzz(); haptic([10, 30, 10]); this.ui.popup(`Keine ${s.name}-Probe im Vorrat – im Labor herstellen`); return; }
     this.packSample = s;
     this.startSampleCut(s);
-    this.ui.popup(`Probe ${s.name} · −${s.sampleCost} 🪙`);
+    this.ui.popup(`Probe ${s.name} aus dem Vorrat · noch ${n - 1} übrig`);
     haptic(12);
   }
 
@@ -1681,10 +1688,12 @@ export class Game {
     else this.ui.popup('Probe zurück');
   }
 
-  /** refund = Münzen zurück und Würfel weg; sonst bleibt das Häufchen. */
+  /** refund = Probe zurück (Vorrat bleibt unangetastet) und Würfel weg; sonst bleibt das Häufchen. */
   endSampleCut(refund) {
     if (!this.sampleCutting && this._sampleFinishIn == null && !this.sampleBoxLift) {
       document.body.classList.remove('sample-cut');
+      // fertige Probe liegt schon im Karton: Zurücknehmen räumt sie wieder heraus
+      if (refund && this.packSample) { this.packSample = null; if (this.luxPack) this.luxPack.clear(); }
       return;
     }
     const was = this.sampleCutting || this._sampleCamActive || this._sampleFinishIn != null;
@@ -1706,7 +1715,6 @@ export class Game {
     this.rig.reset();
     this.setSampleBoxLift(0);
     if (refund && this.packSample) {
-      this.coins += this.packSample.sampleCost; save.coins = this.coins; this.ui.setCoins(this.coins, true);
       this.packSample = null;
       if (this.luxPack) this.luxPack.clear();
     } else if (this.luxPack) {
@@ -2368,6 +2376,7 @@ export class Game {
       if (fTip) rated.rows.push({ label: 'Stammkunde', value: `+${fTip} 🪙`, cls: 'good' });
       if (rushBonus) rated.rows.push({ label: 'Eil-Bonus', value: `+${rushBonus} 🪙`, cls: 'good' });
       if (o && this.packSample) {
+        takeLabSample(this.packSample.key);   // SS-36: erst beim Verschicken aus dem Labor-Vorrat
         recordSample(o.customer, this.packSample.key, { rich: !!(this.packSample.rich || (this.luxPack && this.luxPack.rich)) });
         rated.rows.push({ label: `Probe ${this.packSample.name}`, value: this.packSample.rich || (this.luxPack && this.luxPack.rich) ? 'Großzügige Probe' : 'Kunde merkt sie sich', cls: 'good' });
       }
@@ -2505,10 +2514,24 @@ export class Game {
         this.ui.popup(`${soap.name} freigeschaltet`);
         const apo = window.__apothecary;
         if (apo && apo.refresh) apo.refresh();
+        if (window.__labRoom && window.__labRoom.refresh) window.__labRoom.refresh();
         if (window.__menu && window.__menu.refresh) window.__menu.refresh();
       }),
       { line: 'Für Proben im Paket und teure Anteile in späteren Aufträgen.', verb: 'Freischalten' },
     );
+  }
+
+  /**
+   * SS-36: eine Charge im Labor herstellen (Münzen weg, LAB_BATCH Proben in den Vorrat).
+   * Gibt { ok, why?, stock, coins } zurück; die Animation spielt das Labor selbst.
+   */
+  labMake(soap) {
+    if (!soap || !soap.unlocked) return { ok: false, why: 'locked' };
+    if (!labRoom(soap.key)) return { ok: false, why: 'full', stock: labStock(soap.key) };
+    if (this.coins < soap.makeCost) return { ok: false, why: 'coins', coins: this.coins };
+    this.coins -= soap.makeCost; save.coins = this.coins; this.ui.setCoins(this.coins);
+    const stock = addLabSamples(soap.key, LAB_BATCH);
+    return { ok: true, stock, coins: this.coins };
   }
 
   /** Test-Hook: Versand-Abschluss (XP, Bewertung, Stufenfeier) ohne ganzes Packen. */

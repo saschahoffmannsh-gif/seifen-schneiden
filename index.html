@@ -151,6 +151,7 @@
           <button class="tile t-shelf" data-tile="shelf"><img alt="" data-ico="shelf"><span>Seifenregal</span></button>
           <button class="tile t-kitchen" data-tile="kitchen"><img alt="" data-ico="kitchen"><span>Küche</span></button>
           <button class="tile t-pack" data-tile="pack"><img alt="" data-ico="pack"><span>Verpacken</span></button>
+          <button class="tile t-lab" data-tile="lab" hidden><img alt="" data-ico="lab"><span>Labor</span></button>
         </div>
         <div class="st-row">
           <button id="start-settings" class="round-btn" aria-label="Einstellungen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2.6-1.5L14 2.6h-4l-.5 2.4a7.6 7.6 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.6 7.6 0 0 0 2.6 1.5l.5 2.4h4l.5-2.4a7.6 7.6 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg><span>Einstellungen</span></button>
@@ -190,6 +191,16 @@
       <div id="shelf-labels" class="shelf-labels" aria-hidden="true"></div>
       <div id="shelf-msg" class="shelf-msg"></div>
       <div id="shelf-hint" aria-hidden="true"><span>‹ wischen ›</span></div>
+    </div>
+    <div id="lab-view" class="ord-view lab-view" aria-label="Labor">
+      <canvas id="lab-canvas" aria-hidden="true"></canvas>
+      <div class="ord-head lab-head">
+        <button id="lab-back" class="round-btn small" aria-label="Zurück zum Menü"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+        <h2 class="ord-title lab-title">Labor</h2>
+        <div id="lab-coins" class="lab-coins" aria-label="Münzen"></div>
+      </div>
+      <div id="lab-pop" class="lab-pop" role="status" aria-live="polite"></div>
+      <div id="lab-dock" class="lab-dock"></div>
     </div>
     <div id="daily-pop" class="daily-pop" hidden role="dialog" aria-label="Tagesziel geschafft"></div>
   </div>
