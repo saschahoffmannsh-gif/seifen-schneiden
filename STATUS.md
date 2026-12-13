@@ -259,3 +259,4 @@ Verpacken: Probenkacheln zeigen „Vorrat N“ statt Münzpreis, ohne Vorrat „
 **Phasen online:** A (Laden als Hub), B (Gesichter, eine Bewertung im Laden, Schnittwunsch), C/D siehe fortschritt.md.
 
 **Bekannte Grenzen:** echtes Wischen nur teilweise automatisiert getestet (Headless-WebGL ist langsam); Kapitel 4 hat noch keinen eigenen Abschluss; Ideen „dünne Scheiben“, Feierabend-Schnitzblock, Rhythmus-Schnitt nur im Konzept.
+- **Nachtrag 13.12. nachts:** Test-Hook `debugCutStroke` (nur ?debug / window.__test) – ganzes Tutorial automatisch bei 390/360 grün; Kapitel-4-Finale mit Oma Lina; eigene Stimme je Stammkunde; Herzen/Popups sichtbar. Offen: Feierabend-Schnitzblock, „dünne Scheiben“, Gerätetests, Spielertests.
