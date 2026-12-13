@@ -196,3 +196,9 @@ body.tut-on .ld-queue { display: none; }
 .ld-finale h2 { color: #b7791f; }
 .ld-lina { margin: 8px 4px 6px; font: 600 14px/1.4 var(--f-body); color: var(--ol); text-align: left; background: #fff7e0; border-radius: 12px; padding: 8px 10px; }
 .laden.finale .ld-bon, .laden.finale #ld-queue, .laden.finale .ld-cta { visibility: hidden; }
+
+/* SS-37: Feierabend-Schnitzblock */
+.ld-zen { display: grid; gap: 2px; width: 100%; margin: 10px 0 2px; padding: 10px 12px; border-radius: 14px; border: 2px dashed #b48ad6; background: linear-gradient(135deg, #f6efff, #fff6ea); color: var(--ol); font: 600 13px/1.25 var(--f-body); cursor: pointer; }
+.ld-zen b { font: 800 16px/1.2 var(--f-head, inherit); color: #7a4fa3; }
+.ld-zen small { opacity: .8; }
+body.zen-mode #order, body.zen-mode #menu-btn, body.zen-mode #hud { visibility: hidden; }

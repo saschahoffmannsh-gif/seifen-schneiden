@@ -17,7 +17,7 @@ import { LUXURY_SOAPS, applyLuxuryUnlocks, luxVisible, luxBuyable, luxuryUnlocke
 import { luxuryThumb, luxMetal, luxRough } from './luxuryLooks.js';
 import { LuxuryPack } from './luxuryPack.js';
 import { makeMarbleTexture } from './marble.js';
-import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndMetalLid, sndMetalTick, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, sndCombo, haptic } from './audio.js';
+import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndMetalLid, sndMetalTick, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, sndCombo, sndZen, haptic } from './audio.js';
 import { fx } from './fx.js';
 import { moodHtml } from './ui.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
@@ -394,6 +394,68 @@ export class Game {
   }
 
   /** Test-Hook: Anteile setzen und Bewertung/Balken aktualisieren, ohne Würfel zu simulieren. */
+  // ---------- SS-37: Feierabend-Schnitzblock (eigener Zustand 'zen', ohne Auftrag) ----------
+  /** Ruhiger Tagesabschluss: ein ganzer Block ohne Zeitdruck schneiden. Nur ohne laufenden Auftrag. */
+  startZen() {
+    if (this.order || this.inStation || this.state === 'zen') return false;
+    const pool = SOAP_BY_ID.filter((s) => ['lavendel', 'kamille', 'rose', 'vanille'].includes(s.key));
+    const soap = pool[(Math.random() * pool.length) | 0] || SOAP_BY_ID[0];
+    this.zen = { soap, slices: 0, clean: 0, note: 0 };
+    this.state = 'zen';
+    document.body.classList.add('zen-mode');
+    this.bowl.visible = true; this.bowlShadow.visible = true;
+    this.rig.reset();
+    this.block.load(soap, SLICES);
+    this.block.mesh.visible = true;
+    this.loose.clear(); if (this.loose.flush) this.loose.flush();
+    this.loose.mesh.visible = true;
+    this.loose.blockHalfX = this.block.halfX; this.loose.blockHalfZ = this.block.halfZ;
+    this.loose.blockTop = -1;
+    this.knife.visible = true;
+    this.knifeY = this.block.topY + 0.6; this.knifeZ = this.block.cutZ;
+    this.knifeX = KNIFE_X; this.knifeTilt = 0;
+    this.cutHeld = this.input.down ? 'stale' : false;
+    this.sliceProgress = 0; this.cutRaw = -1; this.returning = false; this.slicesCut = 0; this._sliceLift = false;
+    this.ui.hint(`Feierabend: ${soap.name} ganz in Ruhe schneiden`);
+    this.ui.actions([{ label: 'Genug für heute', onClick: () => this.finishZen() }]);
+    this.ui.setCoins && this.ui.setCoins(this.coins);
+    return true;
+  }
+
+  zenSlice(done) {
+    const z = this.zen; if (!z) return;
+    const dur = this._cutClock - (this._sliceT0 ?? this._cutClock);
+    const clean = !this._sliceLift && dur > 0.04 && dur <= 1.4;   // ohne Zeitdruck: großzügiger als im Laden
+    this._sliceLift = false;
+    z.slices++;
+    if (clean) z.clean++;
+    sndZen(z.note++);
+    if (clean && z.clean % 3 === 0) this.ui.popup(['Schön ruhig', 'Wie Butter', 'Herrlich', 'Ganz glatt'][(z.clean / 3 - 1) % 4]);
+    if (done || z.slices >= SLICES) { setTimeout(() => this.finishZen(), 900); this.returning = false; this.knife.visible = false; return; }
+    this.returning = true;
+  }
+
+  finishZen() {
+    const z = this.zen; if (!z || this._zenEnding) return;
+    this._zenEnding = true;
+    const coins = 5 + z.clean * 2, star = z.slices >= 6 ? 1 : 0;
+    this.coins += coins; save.coins = this.coins;
+    if (star) shop.addStars(1);
+    shop.markZen();
+    this.ui.setCoins(this.coins, true);
+    this.ui.actions([]); this.ui.hint('');
+    this.ui.popup(z.slices ? `Feierabend-Ruhe: +${coins} 🪙${star ? ' +1 ⭐' : ''}` : 'Bis morgen!');
+    try { this.confetti.burst(0, 0.6, 0, 40); } catch { /* optional */ }
+    setTimeout(() => {
+      this.block.mesh.visible = false; this.knife.visible = false;
+      this.loose.clear(); if (this.loose.flush) this.loose.flush(); this.loose.mesh.visible = false;
+      document.body.classList.remove('zen-mode');
+      this.zen = null; this._zenEnding = false;
+      this.state = 'choose'; this.toChoose();
+      if (window.__menu && window.__menu.show) window.__menu.show();
+    }, 1700);
+  }
+
   /** Test-Hook (nur ?debug oder window.__test): ein Schneidezug von oben bis unten in dur Sekunden Spielzeit. */
   debugCutStroke(dur = 0.35) {
     if (!(isDebug() || (typeof window !== 'undefined' && window.__test))) return false;
@@ -2672,7 +2734,7 @@ export class Game {
     if (this.state === 'pickSoap') this.bar.position.y = this.barBaseY + Math.max(0, Math.sin(time * 5)) * 0.05 * (Math.sin(time * 2.5) > 0 ? 1 : 0);
     if (this.state === 'decorFill' && !this.deco.busy) this.updateLidHint(time);
     if (this.anims.length) this.runAnims(dt);
-    if (this.state === 'cutting' || this.sampleCutting) this.updateCutting(dt);
+    if (this.state === 'cutting' || this.state === 'zen' || this.sampleCutting) this.updateCutting(dt);
     else if (this.state === 'oven') this.updateOven(dt);
     else if (this.state === 'unmolded') this.updateBar(dt, time);
   }
@@ -2769,7 +2831,7 @@ export class Game {
 
   /** Kipp-Gestell, Rutsche für die Würfel und Kamera (Nahaufnahme beim Schneiden). Pro Frame, ohne Allokation. */
   updateRigAndCamera(dt) {
-    const on = ((this.state === 'cutting' || this.sampleCutting) && this.block && this.block.mesh.visible);
+    const on = ((this.state === 'cutting' || this.state === 'zen' || this.sampleCutting) && this.block && this.block.mesh.visible);
     this.rig.update(dt, on);
     // Rutsche: aktuelle Schnittfläche/Stufe in Block-Koordinaten an die Würfel-Physik geben
     const sl = this.loose.slope;
@@ -2864,6 +2926,7 @@ export class Game {
       }
       return;
     }
+    if (this.state === 'zen') { this.zenSlice(done); return; }
     if (this.slicesCut === 1) this.ui.hint('');
     // SS-37: glatter Schnitt = ein einziger, zügiger Zug ohne Absetzen. Serien klingen höher und bringen Trinkgeld.
     const dur = this._cutClock - (this._sliceT0 ?? this._cutClock);

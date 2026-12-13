@@ -293,9 +293,16 @@ export function mountLaden(ctx) {
     p.innerHTML = `<div class="ld-card"><h2>Feierabend!</h2><p class="ld-sub">Tag ${d.day} geschafft</p>
       <div class="ld-sum"><div><b>${d.served}</b><small>Kunden</small></div><div>${ICON.coin}<b>+${d.coins}</b><small>Münzen</small></div><div>${ICON.star}<b>+${d.stars}</b><small>Sterne</small></div></div>
       ${d.best ? `<div class="ld-best">Beste Note heute ${starsRow(d.best)}</div>` : ''}
-      <div class="ld-card-btns"><button class="btn ld-fix" type="button">Laden herrichten</button><button class="btn go ld-next" type="button">Tag ${d.day + 1} beginnen</button></div></div>`;
+      ${shop.zenDone() ? '' : `<button class="ld-zen" type="button"><b>Schnitzblock</b><small>Ein ruhiger Block zum Abschalten · kleine Belohnung</small></button>`}<div class="ld-card-btns"><button class="btn ld-fix" type="button">Laden herrichten</button><button class="btn go ld-next" type="button">Tag ${d.day + 1} beginnen</button></div></div>`;
     try { sndFanfare(); } catch { /* */ }
     p.querySelector('.ld-fix').onclick = () => openFix(true);
+    const zb = p.querySelector('.ld-zen');
+    if (zb) zb.onclick = () => {
+      const g = window.__game;
+      if (!g || !g.startZen()) return;
+      closePanel();
+      if (window.__menu && window.__menu.hide) window.__menu.hide();
+    };
     p.querySelector('.ld-next').onclick = () => { shop.nextDay(); closePanel(); toastDay(); render(); };
   }
   function toastDay() {

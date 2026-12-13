@@ -535,3 +535,17 @@ function syncMusic() {
 }
 onSoundChange(syncMusic);
 
+
+/** SS-37 Feierabend-Schnitzblock: weiches, tiefes Glockenspiel mit langem Ausklang (ASMR, sehr leise). */
+const ZEN_F = [293.66, 329.63, 392, 440, 493.88, 587.33];
+export function sndZen(n = 0) {
+  if (!ctx) return;
+  const t0 = ctx.currentTime, f = ZEN_F[Math.abs(n | 0) % ZEN_F.length];
+  for (const [r, k, d] of [[1, 1, 1.6], [2, 0.18, 0.9], [3, 0.06, 0.5]]) {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * r;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.03 * k, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + d + 0.05);
+  }
+}
