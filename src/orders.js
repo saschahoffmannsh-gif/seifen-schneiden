@@ -14,7 +14,8 @@ import { BAR_SLICES } from './save.js';
 import { CUSTOMER_NAMES, getCustomer, prefHints, keysInFamily, bulkSoapCount } from './customers.js';
 import { rollLuxuryAnteil, applyLuxuryAnteil, luxPay, unlockedLuxury, LUX_BY_KEY } from './luxury.js';
 
-const CUSTOMERS = CUSTOMER_NAMES;
+// SS-37: Frieda leiht Oma Lina (Führung) ihr Gesicht – sie kommt nicht mehr als Kundin
+const CUSTOMERS = CUSTOMER_NAMES.filter((n) => n !== 'Frieda');
 let nextId = 1;
 
 /** n Teile (je mindestens 1) die zusammen 10 ergeben, zufällig. */
@@ -109,7 +110,7 @@ function makeMix(kinds, firstPct = 0) {
  * höchstens 4 Sorten insgesamt (so viele Plätze hat das Regal).
  */
 export function makeOrder({ first = false, avoid = [], avoidRecipes = [], done = 0, soapCount = 0, sorts, keys, mix, kind = null, customer: forced, level = 1, lux = null, luxPct = 0 } = {}) {
-  let customer = forced && CUSTOMERS.includes(forced) ? forced : null;
+  let customer = forced && CUSTOMERS.includes(forced) ? forced : (first && !forced ? 'Anna' : null);
   if (!customer) {
     do { customer = CUSTOMERS[(Math.random() * CUSTOMERS.length) | 0]; } while (avoid.includes(customer) && avoid.length < CUSTOMERS.length);
   }

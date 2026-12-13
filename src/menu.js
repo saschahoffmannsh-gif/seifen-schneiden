@@ -27,6 +27,7 @@ import { mountApothecary } from './apothecary.js';
 import { shapeIconURL, DEFAULT_SHAPE } from './shapes.js';
 import { LUXURY_SOAPS, samplesOf, labVisible, LAB_MIN_LEVEL } from './luxury.js';
 import { mountLabRoom } from './labRoom.js';
+import { mountLaden } from './laden.js';
 // Kunden-Porträts (4×4-Blatt, generiert): Name -> Zelle
 const CARD_COLORS = ['c-mint', 'c-sun', 'c-lilac', 'c-peach', 'c-sky'];
 const KIND_ICON = { gift: 'gift', rush: 'bolt', bulk: 'crate' };
@@ -53,14 +54,14 @@ function closeModal(id) { $(id).classList.remove('open'); }
 
 export function createMenu({ getCoins, board = null, rooms = null }) {
   const start = $('start');
-  let started = false, openedAt = 0, stopT = 0, apo = null;
+  let started = false, openedAt = 0, stopT = 0, apo = null, laden = null, bookFromLaden = false;
   const scene3d = createStartScene($('st-canvas'));
 
   function refreshStart() {
     const prog = hasProgress();
-    const word = started ? 'Weiterspielen' : prog ? 'Fortsetzen' : 'Spielen';
-    slide.txt.textContent = `Zum ${word} schieben`;
-    slide.el.setAttribute('aria-label', `Zum ${word} schieben`);
+    const word = started ? 'Zurück in den Laden' : 'Laden aufschließen';
+    slide.txt.textContent = word;
+    slide.el.setAttribute('aria-label', word);
     $('start-new').style.display = prog && !started ? '' : 'none';
     const p = $('st-progress');
     if (prog || started) {
@@ -89,6 +90,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     labTile();
     renderGoals();
     placeSoaps();
+    if (laden && start.classList.contains('home') && !start.classList.contains('orders') && !start.classList.contains('shelf') && !start.classList.contains('lab')) laden.render();
   }
   // 3D-Seifen mittig in den freien Raum zwischen Wortmarke und Menü setzen
   function placeSoaps() {
@@ -140,8 +142,10 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     el.addEventListener('pointerdown', (e) => {
       if (busy || drag) return;
       const kr = knob.getBoundingClientRect();
-      if (e.clientX > kr.right + 16) {   // Tipp auf die Rille: Griff zuckt kurz an (Hinweis „schieben“)
-        if (p < 0.02) animateTo(0.14, 170, easeOut, () => animateTo(0, 420, springBack));
+      if (e.clientX > kr.right + 16) {   // SS-37: Tipp irgendwo auf den Knopf -> Messer fährt selbst durch
+        busy = true;
+        animateTo(1, 620, (t) => t * t * (3 - 2 * t), () => { busy = false; complete(); });
+        e.preventDefault();
         return;
       }
       cancelAnimationFrame(anim);
@@ -177,8 +181,8 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
   // Hauptmenü (nach dem Schieben bzw. aus dem Spiel): Werkstatt-Hintergrund, 2×2 Kacheln; 3D-Szene aus
   let homeT = 0;
   function goHome() {
-    refreshStart();
     start.classList.add('home');
+    refreshStart();
     clearTimeout(homeT);
     homeT = setTimeout(() => { if (start.classList.contains('home')) scene3d.stop(); }, 700);
   }
@@ -229,6 +233,25 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     });
     b.addEventListener('animationend', () => b.classList.remove('wob'));
   }
+
+  // SS-37: Räume vom Laden aus
+  function goRoom(t) {
+    if (t === 'shelf') { setTimeout(openShelf, 120); return; }
+    if (t === 'book') { openBook(undefined, true); return; }
+    if (t === 'col') { fillCollection(); openModal('collection'); return; }
+    if (t === 'lab') { setTimeout(openLab, 120); return; }
+    if (t === 'kitchen') {
+      if (rooms && rooms.needsOrder()) { toast('Erst eine Kundin bedienen – tippe auf „Gern!“'); return; }
+      if (rooms && rooms.needsSoaps()) { toast('Erst im Regal die Seifen holen'); setTimeout(openShelf, 160); return; }
+      if (rooms && rooms.packReady()) { hide(); rooms.enterPack(); return; }
+      rooms && rooms.enterKitchen(); hide(); return;
+    }
+    if (t === 'pack') {
+      if (rooms && rooms.packReady()) { hide(); rooms.enterPack(); } else toast('Noch keine fertige Seife – erst in der Küche eine machen');
+    }
+  }
+  laden = mountLaden({ start, getCoins, board, rooms, nav: goRoom, toast: (m) => toast(m), settings: () => { syncSound(); openModal('settings'); } });
+  window.__laden = laden;
 
   // kurzer Hinweis im Hauptmenü (z. B. "Noch keine fertige Seife")
   let toastT = 0;
@@ -395,7 +418,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     placeSoaps();
     clearTimeout(stopT);
     if (!home) scene3d.start();
-    requestAnimationFrame(() => { start.classList.add('open'); openedAt = performance.now(); sndOpen(); flushPending(); });
+    requestAnimationFrame(() => { start.classList.add('open'); openedAt = performance.now(); sndOpen(); if (laden && laden.reacting) laden.afterReaction(flushPending); else flushPending(); });
   }
   function hide() {
     started = true;
@@ -532,7 +555,8 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     close.innerHTML = ICON.close;
     close.onclick = () => { pr.hidden = true; pr.innerHTML = ''; };
   }
-  function openBook(name) {
+  function openBook(name, fromLaden = false) {
+    bookFromLaden = fromLaden;
     start.classList.remove('shelf');
     start.classList.add('orders', 'book');
     renderBook(name);
@@ -543,6 +567,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     start.classList.remove('book');
     const pr = $('book-profile');
     if (pr) { pr.hidden = true; pr.innerHTML = ''; }
+    if (bookFromLaden) { bookFromLaden = false; start.classList.remove('orders'); refreshStart(); return; }
     renderOrders();
   }
 

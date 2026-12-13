@@ -17,13 +17,14 @@ import { LUXURY_SOAPS, applyLuxuryUnlocks, luxVisible, luxBuyable, luxuryUnlocke
 import { luxuryThumb, luxMetal, luxRough } from './luxuryLooks.js';
 import { LuxuryPack } from './luxuryPack.js';
 import { makeMarbleTexture } from './marble.js';
-import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndMetalLid, sndMetalTick, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, haptic } from './audio.js';
+import { sndCut, sndPaper, sndDrawer, sndStack, sndWood, sndThump, sndGlass, sndCeramic, sndCardboard, sndLid, sndMetalLid, sndMetalTick, sndFabric, sndCoins, sndCreak, sndSlide, sndWhoosh, sndBuzz, sndPerfect, sndPop, sndCombo, haptic } from './audio.js';
 import { fx } from './fx.js';
 import { moodHtml } from './ui.js';
 import { SHELF_SCALE } from './shelfSoaps.js';
 import { PKG, TABLE_SPOT, PKG_SHELF_SCALE, SHADOW_SOAP, SHADOW_LID, MULTI, multiPose } from './packages.js';
 import { TABLE_Y, CABINET, SHELF_FRONT_Z, MIDDLE_SHELF, SHELF_Z, DECO_SPOTS, DECO_Y, SHELF_VIEW_X } from './setting/wall.js';
 import { OrderNotes, NOTE_COUNT } from './orderNotes.js';
+import * as shop from './shop.js';
 import { barsNeeded, makeOrder, orderSorts, setItem, slicesNeeded, soapCountFor } from './orders.js';
 import { ADDITIVES, ADD_CATS, MAX_ADDITIVES, additiveThumb } from './additives.js';
 import { isDebug } from './debug.js';
@@ -273,8 +274,8 @@ export class Game {
     this.ui.setPatience(null);
     this.ui.setCut(null);
     this.shelf.setSoaps([]);
-    this.ui.hint('Bestellungen wählst du im Menü');
-    this.ui.actions([{ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() }]);
+    this.ui.hint('Die nächste Kundin wartet im Laden');
+    this.ui.actions([{ label: '🏠 Zum Laden', onClick: () => this.onRoomDone && this.onRoomDone() }]);
   }
 
   /** Zettel i groß öffnen; annehmen nur, wenn gerade keine Bestellung läuft. */
@@ -282,7 +283,7 @@ export class Game {
     const o = this.notes.orders[i];
     if (!o) return;
     haptic(6);
-    this.ui.openNote(o, false, null, { lockText: 'Bestellungen nimmst du im Menü an' });
+    this.ui.openNote(o, false, null, { lockText: 'Bestellungen nimmst du im Laden an' });
   }
 
   /** Darf im Menü eine Bestellung gewählt werden? (keine aktiv, oder die aktive ist noch nicht angefasst = Wechsel erlaubt) */
@@ -292,6 +293,7 @@ export class Game {
 
   acceptOrder(i) {
     if (!this.canPickOrder || !this.notes.orders[i]) return;
+    this.orderClean = 0; this.cleanCombo = 0;
     if (this.order) {   // Wechsel: bisherige Bestellung zurück ans Brett
       this.resetOrderProgress();
       if (this.activeNote >= 0) this.notes.setActive(this.activeNote, false);
@@ -690,12 +692,12 @@ export class Game {
     this.refreshMix();
     const missing = this.missingSoaps();
     const multi = this.order.items.length > 1 ? `Seife ${this.order.cur + 1} von ${this.order.items.length} · ` : '';
-    if (!this.stocked) this.ui.hint('Die Seifen wählst du im Seifenregal – im Menü');
+    if (!this.stocked) this.ui.hint('Die Seifen holst du im Regal – über den Laden');
     else if (missing.length) this.ui.hint(multi + 'Seife im Regal tippen');
     else this.ui.hint(multi + (this.order.additive && !this.additives.includes(this.order.additive) ? `Fast fertig – noch ${this.order.additive.name} hinzufügen` : 'Die Mischung stimmt – jetzt schmelzen'));
     this.layoutKitchenShelf();
     const acts = [];
-    if (!this.stocked) acts.push({ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() });
+    if (!this.stocked) acts.push({ label: '🏠 Zum Laden', onClick: () => this.onRoomDone && this.onRoomDone() });
     if (this.stocked) acts.push({ label: '✨ Zusätze', onClick: () => this.openAdditives() });
     if (this.loose.used > 0) acts.push({ label: '🔥 Schmelzen', alt: true, onClick: () => this.toOven() });
     this.ui.actions(acts);
@@ -1138,15 +1140,17 @@ export class Game {
     this.finishSoap();
     this.toWaiting();
     sndCardboard(0.6); haptic(10);
-    if (!(typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active)) this.onRoomDone && this.onRoomDone();
+    // SS-37: kein Umweg übers Menü – kurz durchatmen, dann direkt an die Geschenktheke
+    clearTimeout(this._toPackT);
+    this._toPackT = setTimeout(() => { if (this.state === 'waiting') { if (this.onKitchenDone) this.onKitchenDone(); else if (this.onRoomDone) this.onRoomDone(); } }, 450);
   }
 
   /** Küche gesperrt, solange der fertige Auftrag auf die Verpackung wartet. */
   toWaiting() {
     this.state = 'waiting';
     const n = this.packCount;
-    this.ui.hint(n > 1 ? `Deine ${n} Seifen warten im Regal – im Menü auf „Verpacken“` : 'Deine Seife wartet im Regal – im Menü auf „Verpacken“');
-    this.ui.actions([{ label: '🏠 Zum Menü', onClick: () => this.onRoomDone && this.onRoomDone() }]);
+    this.ui.hint(n > 1 ? `Deine ${n} Seifen warten auf die Theke` : 'Deine Seife wartet auf die Theke');
+    this.ui.actions([{ label: '🏠 Zum Laden', onClick: () => this.onRoomDone && this.onRoomDone() }]);
   }
 
   /** Wartet gerade ein fertiger Auftrag auf die Verpackung (oder ist die Geschenktheke offen)? */
@@ -2374,6 +2378,13 @@ export class Game {
       const rushOk = !!(o && o.kind === 'rush' && pat.t <= pat.tFull);
       const rushBonus = rushOk ? Math.round(12 + earned * 0.15) : 0;
       if (fTip) rated.rows.push({ label: 'Stammkunde', value: `+${fTip} 🪙`, cls: 'good' });
+      // SS-37: Laden-Bonus (hergerichtete Projekte) und glatte Schnitte
+      const shopBonus = Math.round(earned * shop.bonusPct());
+      if (shopBonus) rated.rows.push({ label: 'Laden-Bonus', value: `+${shopBonus} 🪙`, cls: 'good' });
+      const cleanN = this.orderClean || 0;
+      const cleanBonus = Math.min(12, cleanN);
+      if (cleanBonus) rated.rows.push({ label: `Glatte Schnitte ×${cleanN}`, value: `+${cleanBonus} 🪙`, cls: 'good' });
+      this.orderClean = 0; this.cleanCombo = 0;
       if (rushBonus) rated.rows.push({ label: 'Eil-Bonus', value: `+${rushBonus} 🪙`, cls: 'good' });
       if (o && this.packSample) {
         takeLabSample(this.packSample.key);   // SS-36: erst beim Verschicken aus dem Labor-Vorrat
@@ -2395,7 +2406,7 @@ export class Game {
       this.deco.reset(); this.ui.setDeco(0);
       this.additives = []; this.quality = null;
       {
-        const total = earned + this.pending + (rated.tip || 0) + fTip + rushBonus + giftCoins;
+        const total = earned + this.pending + (rated.tip || 0) + fTip + rushBonus + giftCoins + shopBonus + cleanBonus;
         this.lastEarned = total; this.pending = 0;
         const prevCoins = this.coins;
         this.coins += total; save.coins = this.coins;
@@ -2410,6 +2421,10 @@ export class Game {
         }
         save.done = save.done + 1;
         if (fs.length) save.addRating(avg);
+        if (o) {
+          const sv = shop.noteServed({ stars: avg || 3, coins: total });
+          this.lastServed = { customer: o.customer, stars: avg || 3, coins: total, gained: sv.gained, seed: o.id || 0 };
+        }
         this.pendingLevelUp = grantOrderXp({ stars: avg || 3, soaps: Math.max(1, fs.length) });
         if (dailyDone) {
           for (const g of dailyDone) {
@@ -2474,8 +2489,10 @@ export class Game {
       this.ui.showQuality(null);
       const up = this.pendingLevelUp;
       this.pendingLevelUp = null;
-      this.onRoomDone && this.onRoomDone();
-      if (up) this.ui.showLevelUp(up);
+      // SS-37: Laden schon offen (z. B. nach dem Tutorial) -> nicht nochmal öffnen, sonst verschluckt der Tipp den Knopf
+      if (!(window.__menu && window.__menu.open)) this.onRoomDone && this.onRoomDone();
+      // SS-37: Stufenfeier erst nach der Übergabe im Laden (nicht über die Reaktion der Kundin)
+      if (up) { if (window.__laden && window.__laden.afterReaction) window.__laden.afterReaction(() => this.ui.showLevelUp(up)); else this.ui.showLevelUp(up); }
     };
     this.roomT = setTimeout(go, this.rateHold || 3600);   // rateHold: Test-Hook (langsame Probes)
     setTimeout(() => addEventListener('pointerdown', go, true), 700);
@@ -2650,6 +2667,9 @@ export class Game {
    */
   updateCutting(dt) {
     const inp = this.input;
+    this._cutClock = (this._cutClock || 0) + dt;
+    // SS-37: Finger mitten in der Scheibe abgesetzt -> kein „glatter Schnitt“
+    if (!inp.down && this.sliceProgress > 0 && this.sliceProgress < 1 && !this.returning) this._sliceLift = true;
     // Ruhelage: auch die vorauseilende (linke) Seite der Schneide steht knapp über der Seife
     const top = this.block.topY, height = top - this.block.bottomY, rest = top + 0.06 + SKEW_RISE;
     if (!inp.down) this.cutHeld = false;
@@ -2686,6 +2706,7 @@ export class Game {
         const lead = SKEW_RISE / height;
         const raw = Math.min(1, (top - this.knifeY) / height);
         if (raw > (this.cutRaw ?? -1)) {
+          if ((this.cutRaw ?? -1) <= 0 && raw > 0 && !(this.sliceProgress > 0)) { this._sliceT0 = this._cutClock; this._sliceLift = false; }
           this.cutRaw = raw;
           const depth = Math.max(0, raw);
           this.sliceProgress = depth >= 0.985 ? 1 : Math.max(this.sliceProgress, depth);
@@ -2810,7 +2831,22 @@ export class Game {
       return;
     }
     if (this.slicesCut === 1) this.ui.hint('');
-    if (this.slicesCut % 2 === 0 || done) this.ui.popup();
+    // SS-37: glatter Schnitt = ein einziger, zügiger Zug ohne Absetzen. Serien klingen höher und bringen Trinkgeld.
+    const dur = this._cutClock - (this._sliceT0 ?? this._cutClock);
+    const clean = !this._sliceLift && dur > 0.04 && dur <= 0.85;
+    if (clean) {
+      this.cleanCombo = (this.cleanCombo || 0) + 1; this.orderClean = (this.orderClean || 0) + 1;
+      sndCombo(this.cleanCombo);
+      if (this.cleanCombo >= 2) {
+        this.ui.popup(this.cleanCombo >= 5 ? `Messerkunst! ×${this.cleanCombo}` : `Glatter Schnitt ×${this.cleanCombo}`);
+        if (this.knife) { this.knife.getWorldPosition(_t); fx.dust(_t.x, _t.y, _t.z, [1, 0.92, 0.6], 10 + this.cleanCombo * 3); }
+      } else if (this.slicesCut % 2 === 0 || done) this.ui.popup();
+    } else {
+      if ((this.cleanCombo || 0) >= 3) this.ui.popup('Serie vorbei');
+      this.cleanCombo = 0;
+      if (this.slicesCut % 2 === 0 || done) this.ui.popup();
+    }
+    this._sliceLift = false;
     if (done) { this.stopCutting(); return; }
     this.returning = true;
   }

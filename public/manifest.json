@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Soap Shop",
-  "short_name": "Soap Shop",
-  "description": "Soap Shop – deine kleine Seifenmanufaktur: mischen, schneiden, verpacken.",
+  "name": "Schaumkrone – Omas Seifenladen",
+  "short_name": "Schaumkrone",
+  "description": "Schaumkrone – bring Omas Seifenladen wieder zum Strahlen: Wünsche erfüllen, Seife schneiden, liebevoll verpacken.",
   "lang": "de",
   "dir": "ltr",
   "start_url": "./",

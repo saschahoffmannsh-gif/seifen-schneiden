@@ -41,11 +41,11 @@ function learningCard() {
 }
 
 const STEPS = [
-  { id: 'welcome', text: 'Ich bin Lina! Wir machen zusammen den ersten Auftrag – ganz in Ruhe.', next: true },
-  { id: 'home-orders', text: 'Tippe auf Bestellungen. Dort warten die Zettel der Kundschaft.', sel: '.tile.t-orders' },
+  { id: 'welcome', text: 'Willkommen in der Schaumkrone! Ich bin Oma Lina – der Laden gehört jetzt dir. Komm, wir bedienen die erste Kundin.', next: true },
+  { id: 'home-orders', text: 'Lies ihren Wunsch – unten steht er genau auf dem Bon. Tippe auf „Gern!“.', sel: '#ld-accept' },
   { id: 'accept-order', text: 'Vanille 60 % und Erdbeere 40 % – tippe den Zettel, um ihn anzunehmen.', target: 'order-card' },
-  { id: 'home-shelf', text: 'Super! Hol die Seifen jetzt im Seifenregal.', sel: '.tile.t-shelf' },
-  { id: 'shelf-vanille', text: 'Tippe die Vanille-Seife. Genau die Sorten vom Zettel.', shelf: 'vanille' },
+  { id: 'home-shelf', text: 'Super! Hol die Seifen jetzt aus dem Regal.', sel: '#ld-accept' },
+  { id: 'shelf-vanille', text: 'Tippe die Vanille-Seife. Genau die Sorten vom Bon.', shelf: 'vanille' },
   { id: 'shelf-erdbeere', text: 'Und jetzt Erdbeere. Dann geht’s in die Küche.', shelf: 'erdbeere' },
   { id: 'kitchen-soap', text: 'Tippe die Seife im Wandregal – sie fliegt über die Schale.', kitchenSoap: 'need' },
   { id: 'kitchen-bars', text: 'Grün = nah am Soll. „Perfekt!“ heißt ganz genau.', sel: '#order', next: true },
@@ -57,16 +57,16 @@ const STEPS = [
   { id: 'kitchen-unmold', text: 'Die Seife ist geschmolzen. Nimm sie aus der Form.', action: /Aus der Form/ },
   { id: 'kitchen-shape', text: 'Für den ersten Auftrag reicht die klassische Form. Tippe sie an.', shape: true },
   { id: 'kitchen-grade', text: 'Hier siehst du deine Note. Gleich geht’s zum Verpacken.', next: true, sel: '#order' },
-  { id: 'kitchen-park', text: 'Tippe auf Fertig – dann packen wir die Seife ein.', action: /Fertig/ },
-  { id: 'kitchen-menu', text: 'Zurück ins Menü. Von dort öffnest du die Geschenktheke.', action: /Zum Menü/ },
-  { id: 'home-pack', text: 'Tippe auf Verpacken.', sel: '.tile.t-pack' },
+  { id: 'kitchen-park', text: 'Tippe auf Fertig – dann geht’s direkt an die Geschenktheke.', action: /Fertig/ },
+  { id: 'kitchen-menu', text: 'Gleich geht’s an die Geschenktheke …' },
+  { id: 'home-pack', text: 'Deine Seife ist fertig. Tippe auf „Zur Theke“.', sel: '#ld-accept' },
   { id: 'pack-box', text: 'Zuerst eine Schachtel wählen. Tippe auf Schachtel.', sel: '.st-tile.t-box' },
   { id: 'pack-pick', text: 'Tippe eine Schachtel an – die einfache reicht völlig.', sel: '#station .so:not(.locked)' },
   { id: 'pack-soap', text: 'Tippe die Seife im Wandregal. Sie legt sich ins Päckchen.', packSoap: true },
   { id: 'pack-lid', text: 'Jetzt den Deckel drauf – tippe auf den Knopf oder den Deckel.', sel: 'button.st-step', packLid: true },
   { id: 'pack-ribbon', text: 'Eine Schleife gibt +½ Stern – ganz freiwillig. Oder einfach weiter.', sel: '.st-tile.t-bow', next: true },
   { id: 'pack-swipe', text: 'Wische das Päckchen zur Seite, um es abzuschicken.', swipe: true },
-  { id: 'rating', text: 'Sterne aus Mischung, Tempo und Extras. Mehr Sterne, mehr Münzen.', sel: '#quality', next: true },
+  { id: 'rating', text: 'Sterne aus Mischung, Tempo und Extras. Mit Sternen richtest du Omas Laden wieder her!', sel: '#quality', next: true },
 ];
 
 const BY_ID = Object.fromEntries(STEPS.map((s) => [s.id, s]));
@@ -362,7 +362,10 @@ function place() {
     const belowLogo = logoBox ? Math.min(logoBox.bottom + 8, vh * 0.42) : topSafe + 52;
     const title = asBox(document.querySelector('.shelf-title')) || asBox(document.querySelector('#shelf-view h2'));
     const belowTitle = title ? title.bottom + 12 : topSafe + 56;
-    skip._cands = onHome
+    const ldb = onHome && startEl.classList.contains('home') ? asBox($('ld-bubble')) : null;
+    skip._cands = ldb
+      ? [{ left: vw - 12 - sw, top: ldb.bottom + 22 }, { left: 12, top: ldb.bottom + 22 }]
+      : onHome
       ? [{ left: 12, top: belowLogo }, { left: 12, top: topSafe + 4 }, { left: vw - 12 - sw, top: belowLogo }]
       : (title
         ? [{ left: vw - 12 - sw, top: belowTitle }, { left: 12, top: belowTitle }, { left: vw - 12 - sw, top: belowTitle + 8 }]
@@ -376,7 +379,7 @@ function place() {
 
   const obstacles = [];
   if (r) obstacles.push(r);
-  for (const sel of ['#actions', '#order', '#hud', '#dock', '#menu-btn', '#station', '#pkg-picker', '#quality', '#home-rating', '#home-bar', '.shelf-title', '.ord-title']) {
+  for (const sel of ['#actions', '#order', '#hud', '#dock', '#menu-btn', '#station', '#pkg-picker', '#quality', '#home-rating', '#home-bar', '.shelf-title', '.ord-title', '#ld-bon', '#ld-bubble', '.ld-hud']) {
     document.querySelectorAll(sel).forEach((el) => {
       const b = asBox(el);
       if (!b) return;

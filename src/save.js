@@ -72,6 +72,9 @@ export const save = {
     data.labStock[key] = Math.max(0, Math.floor(+n || 0));
     this.flush();
   },
+  /** SS-37: Laden „Schaumkrone“ (Ladentage, Sterne, Herrichten-Projekte). null = alter Stand, wird in shop.js migriert. */
+  get laden() { return data.laden && typeof data.laden === 'object' ? data.laden : null; },
+  set laden(v) { data.laden = v; this.flush(); },
   flush() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* privat-Modus: egal */ } },
 };
 

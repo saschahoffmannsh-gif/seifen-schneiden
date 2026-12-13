@@ -439,6 +439,35 @@ export function sndUnlock() {
   sndStar(4, 0.14);
 }
 
+/** SS-37: Ladenglocke über der Tür – zwei helle Messing-Anschläge mit Nachklingen. */
+export function sndBell(k = 1) {
+  if (!ctx) return;
+  for (const [t, f] of [[0, 1318.5], [0.16, 1568]]) {
+    const t0 = ctx.currentTime + t;
+    for (const [r, kk, d] of [[1, 1, 0.9], [2.76, 0.35, 0.5], [5.4, 0.12, 0.25]]) {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * r * rnd(0.996, 1.004);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.045 * kk * k, t0 + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.connect(g); g.connect(bright || bus); o.start(t0); o.stop(t0 + d + 0.05);
+    }
+  }
+}
+
+/** SS-37: glatter Schnitt in Serie – Glöckchen, das mit der Serie aufsteigt (pentatonisch). */
+const COMBO_F = [587.33, 659.25, 783.99, 880, 987.77, 1174.66, 1318.5, 1567.98];
+export function sndCombo(n = 1) {
+  if (!ctx) return;
+  const t0 = ctx.currentTime, f = COMBO_F[Math.max(0, Math.min(COMBO_F.length - 1, n - 1))];
+  for (const [r, k, d] of [[1, 1, 0.35], [2, 0.25, 0.2]]) {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * r;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.04 * k, t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(g); g.connect(bright || bus); o.start(t0); o.stop(t0 + d + 0.04);
+  }
+}
+
 /** Kurzes, helles Glöckchen, wenn die Mischung im engen Toleranzband liegt. */
 export function sndPerfect() {
   if (!ctx) return;

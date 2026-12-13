@@ -12,6 +12,7 @@ import { DECO_ITEMS } from './decoItems.js';
 import * as THREE from 'three';
 import './style.css';
 import './theme.css';   // Casual-Comic-Look (Runde 14)
+import './laden.css';   // SS-37 Laden „Schaumkrone“
 import { createScene } from './scene.js';
 import { SoapBlock } from './soapBlock.js';
 import { LooseCubes } from './looseCubes.js';
@@ -103,6 +104,8 @@ window.__menu = createMenu({
     } },
 });
 game.onRoomDone = () => window.__menu.show();
+// SS-37: Küche fertig -> direkt an die Geschenktheke (kein Menü-Umweg)
+game.onKitchenDone = () => { if (!game.enterStation()) window.__menu.show(); };
 window.__tutorial = tutorial;
 initTutorial();
 installDebug({
