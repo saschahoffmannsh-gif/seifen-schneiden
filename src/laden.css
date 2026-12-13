@@ -23,10 +23,10 @@
 .ld-cust.happy { animation: ldHop .5s var(--ease-back) 2, ldBob 3.6s ease-in-out 1s infinite; }
 .ld-cust.sad { animation: ldSigh .9s ease-out 1, ldBob 4.6s ease-in-out 1s infinite; }
 @keyframes ldSigh { 0% { transform: translateX(-50%) translateY(0); } 40% { transform: translateX(-50%) translateY(2.5%) scale(.985); } 100% { transform: translateX(-50%) translateY(0); } }
-.ld-heart { position: absolute; top: calc(var(--counter) - 37%); z-index: 3; color: #ff6f91; pointer-events: none;
+.ld-heart { position: absolute; top: calc(var(--counter) - 22%); z-index: 6; color: #ff6f91; pointer-events: none;
   text-shadow: 0 2px 4px rgba(120, 30, 60, .3); opacity: 0; animation: ldHeart 1.9s ease-out forwards; }
 @keyframes ldHeart { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 15% { opacity: 1; transform: translate(calc(var(--dx) * .2), -10px) scale(1.1); }
-  100% { opacity: 0; transform: translate(var(--dx), -90px) scale(.9); } }
+  100% { opacity: 0; transform: translate(var(--dx), -110px) scale(.9); } }
 @keyframes ldBob { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-0.6%); } }
 @keyframes ldHop { 0%, 100% { transform: translateX(-50%) translateY(0); } 40% { transform: translateX(-50%) translateY(-5%) scale(1.02); } }
 
@@ -190,3 +190,9 @@
 /* SS-37: im Tutorial keine Warteschlange; Tages-Toast über der Kundin statt hinter dem Bon */
 body.tut-on .ld-queue { display: none; }
 #start .home-toast { bottom: 52%; }
+
+/* SS-37: Kapitel-4-Finale mit Oma Lina */
+.ld-finale { border-color: #e0a526; box-shadow: 0 0 0 4px rgba(255, 214, 102, .45), var(--sh-3); }
+.ld-finale h2 { color: #b7791f; }
+.ld-lina { margin: 8px 4px 6px; font: 600 14px/1.4 var(--f-body); color: var(--ol); text-align: left; background: #fff7e0; border-radius: 12px; padding: 8px 10px; }
+.laden.finale .ld-bon, .laden.finale #ld-queue, .laden.finale .ld-cta { visibility: hidden; }

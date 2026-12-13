@@ -227,10 +227,10 @@ export function mountLaden(ctx) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (let i = 0; i < n; i++) {
       const e = h('i', 'ld-heart', '♥');
-      e.style.left = `${42 + Math.random() * 16}%`;
+      e.style.left = `${(i % 2 ? 60 : 28) + Math.random() * 12}%`;
       e.style.setProperty('--dx', `${(Math.random() - 0.5) * 60}px`);
       e.style.animationDelay = `${i * 0.12}s`;
-      e.style.fontSize = `${14 + Math.random() * 12}px`;
+      e.style.fontSize = `${22 + Math.random() * 14}px`;
       stage.appendChild(e);
       setTimeout(() => e.remove(), 2200 + i * 120);
     }
@@ -251,11 +251,12 @@ export function mountLaden(ctx) {
       if (reacting !== info) return;
       cust.classList.add(mood);
       if (mood === 'sad') { const u = faceOf(info.customer, 'sad'); if (u) { moodImg.onload = () => moodImg.classList.add('on'); moodImg.src = u; if (moodImg.complete) moodImg.classList.add('on'); } }
-      else floatHearts(st >= 4.5 ? 7 : 4);
+      else floatHearts(st >= 4.5 ? 9 : 6);
     }, 380);
     // kompakte Aufschlüsselung: erst was fehlte, dann Boni (max. 3 Zeilen) + Lohn
     const rows = (info.rows || []).filter((r) => r.cls === 'bad' || (r.cls === 'good' && /\+|Herzen|Probe|Dankeschön/.test(r.value) && !/%/.test(r.value)));
-    rows.sort((a, b) => (a.cls === 'bad' ? 0 : 1) - (b.cls === 'bad' ? 0 : 1));
+    const prio = (r) => (r.cls === 'bad' ? 0 : /Schnittwunsch/.test(r.label) ? 1 : /Herzen|Dankeschön/.test(r.value + r.label) ? 2 : 3);
+    rows.sort((a, b) => prio(a) - prio(b));
     const list = rows.slice(0, 3).map((r) => `<li class="${r.cls}"><span>${rich(r.label)}</span><b>${rich(String(r.value).replace(/\s*🪙/g, '').replace(/^(\d+) % \/ (\d+) %$/, '$1 % statt $2 %'))}${/🪙/.test(r.value) ? ICON.coin : ''}</b></li>`).join('');
     say(info.customer, `${rich(thanksText(info.customer, st, info.seed || 0))}<span class="ld-react">${starsRow(st)}<span class="ld-gain">+${info.gained || 0} ${ICON.star}</span></span>`
       + `<ul class="ld-rows">${list}<li class="sum"><span>Lohn</span><b>+${info.coins || 0}${ICON.coin}</b></li></ul>`);
@@ -349,12 +350,34 @@ export function mountLaden(ctx) {
     p.dataset.kind = 'party';
     clearTimeout(waitT); shownWho = null; custImg.onload = null;
     cust.classList.remove('in', 'happy', 'sad'); cust.classList.add('gone');   // neuer Laden soll frei zu sehen sein
-    p.innerHTML = `<div class="ld-card ld-party"><div class="ld-eyebrow">Neues Kapitel</div><h2>${rich(C.title)}</h2><p class="ld-sub">${rich(C.line)}</p>
+    const finale = ch === 4;
+    p.innerHTML = finale
+      ? `<div class="ld-card ld-party ld-finale"><div class="ld-eyebrow">Große Eröffnung</div><h2>${rich(C.title)}</h2>
+        <p class="ld-sub">Alle Projekte geschafft · voller Laden-Bonus auf jeden Auftrag</p>
+        <div class="ld-card-btns"><button class="btn go" type="button">Danke, Oma!</button></div></div>`
+      : `<div class="ld-card ld-party"><div class="ld-eyebrow">Neues Kapitel</div><h2>${rich(C.title)}</h2><p class="ld-sub">${rich(C.line)}</p>
       <div class="ld-card-btns"><button class="btn go" type="button">Wunderbar!</button></div></div>`;
+    root.classList.toggle('finale', finale);
+    if (finale) {
+      $('ld-say').innerHTML = ''; $('ld-who').innerHTML = '';
+      // Oma Lina kommt zur Eröffnung durch die Tür – Glocke, Herzen, Funkeln
+      setTimeout(() => {
+        const lina = faceOf('Frieda');
+        if (!lina) return;
+        custImg.src = lina; custImg.alt = 'Oma Lina';
+        $('ld-who').innerHTML = '<b>Oma Lina</b>';
+        $('ld-say').innerHTML = 'Kind, schau dich um – so hat die Schaumkrone nicht mal zu meiner Zeit geglänzt. Der Laden gehört jetzt ganz dir. Ich bin so stolz!';
+        const b = $('ld-bubble'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+        void cust.offsetWidth; cust.classList.remove('gone'); cust.classList.add('in', 'happy');
+        try { sndBell(1); } catch { /* */ }
+        floatHearts(9);
+        for (let i = 0; i < 4; i++) setTimeout(() => { try { fx.sparkle(stage, 24); } catch { /* */ } }, 300 + i * 450);
+      }, 900);
+    }
     p.classList.add('see');
     try { sndFanfare(); fx.sparkle(p.querySelector('.ld-card'), 30); } catch { /* */ }
     shop.markChapterSeen(ch);
-    p.querySelector('.btn').onclick = () => { p.classList.remove('see'); if (fromEvening) evening(); else closePanel(); render(); };
+    p.querySelector('.btn').onclick = () => { p.classList.remove('see'); if (finale) { root.classList.remove('finale'); cust.classList.remove('in', 'happy'); cust.classList.add('gone'); shownWho = null; } if (fromEvening) evening(); else closePanel(); render(); };
   }
   function closeFix() {
     const p = $('ld-panel');

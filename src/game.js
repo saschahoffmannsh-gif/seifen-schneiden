@@ -394,6 +394,14 @@ export class Game {
   }
 
   /** Test-Hook: Anteile setzen und Bewertung/Balken aktualisieren, ohne Würfel zu simulieren. */
+  /** Test-Hook (nur ?debug oder window.__test): ein Schneidezug von oben bis unten in dur Sekunden Spielzeit. */
+  debugCutStroke(dur = 0.35) {
+    if (!(isDebug() || (typeof window !== 'undefined' && window.__test))) return false;
+    if (!this.block || !this.block.active || this.returning || this._autoCut) return false;
+    this._autoCut = { t: 0, dur };
+    return true;
+  }
+
   debugSetMix(pctsById, fill) {
     if (!isDebug()) return null;
     this.pcts = { ...(this.pcts || {}) };
@@ -2684,7 +2692,8 @@ export class Game {
     const inp = this.input;
     this._cutClock = (this._cutClock || 0) + dt;
     // SS-37: Finger mitten in der Scheibe abgesetzt -> kein „glatter Schnitt“
-    if (!inp.down && this.sliceProgress > 0 && this.sliceProgress < 1 && !this.returning) this._sliceLift = true;
+    const ac = this._autoCut;   // Test-Hook: ein kompletter Schneidezug über die echte Logik
+    if (!inp.down && !ac && this.sliceProgress > 0 && this.sliceProgress < 1 && !this.returning) this._sliceLift = true;
     // Ruhelage: auch die vorauseilende (linke) Seite der Schneide steht knapp über der Seife
     const top = this.block.topY, height = top - this.block.bottomY, rest = top + 0.06 + SKEW_RISE;
     if (!inp.down) this.cutHeld = false;
@@ -2703,6 +2712,16 @@ export class Game {
       if (this.cutHeld === true && this.planeY(inp.x, inp.y)) {
         this.knifeTargetY = THREE.MathUtils.clamp(_hit.y + this.cutGrab, top - height, top + 0.55 + SKEW_RISE);
         follow = true;
+      }
+    }
+    if (ac) {
+      if (this.returning) this._autoCut = null;
+      else {
+        ac.t += dt;
+        const k = Math.min(1, ac.t / ac.dur);
+        this.knifeTargetY = rest + (top - height - 0.02 - rest) * k;
+        follow = true;
+        if (k >= 1) this._autoCut = null;
       }
     }
     const prevY = this.knifeY;

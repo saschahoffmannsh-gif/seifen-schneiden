@@ -469,7 +469,7 @@ export function createUI() {
       // lange Texte (Deko-Namen) kleiner und mittig, damit nichts über den Rand ragt
       const long = d.textContent.length > 12;
       if (long) d.style.fontSize = `${Math.min(30, Math.floor(window.innerWidth * 1.5 / d.textContent.length))}px`;
-      d.style.left = long ? '50%' : `${40 + Math.random() * 20}%`;
+      d.style.left = long || d.textContent.length > 6 ? '50%' : `${44 + Math.random() * 12}%`;   // SS-37: längere Popups („Glatt 2/4“) mittig, nichts ragt raus
       el.popups.appendChild(d);
       setTimeout(() => d.remove(), 1150);
     },

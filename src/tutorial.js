@@ -622,7 +622,9 @@ export function initTutorial() {
       if (g && g.pendingLevelUp) {
         const up = g.pendingLevelUp;
         g.pendingLevelUp = null;
-        g.ui.showLevelUp(up);
+        // SS-37: erst die Reaktion der Kundin im Laden, dann die Stufenfeier
+        const L = window.__laden;
+        if (L && L.afterReaction) setTimeout(() => L.afterReaction(() => g.ui.showLevelUp(up)), 60); else g.ui.showLevelUp(up);
       }
       return;
     }
