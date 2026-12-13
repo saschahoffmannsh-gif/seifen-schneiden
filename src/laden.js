@@ -95,7 +95,7 @@ export function mountLaden(ctx) {
   const stage = root.querySelector('.ld-stage');
   const bg1 = root.querySelector('.ld-bg'), bg2 = root.querySelector('.ld-bg2'), front = root.querySelector('.ld-front');
   const cust = root.querySelector('.ld-cust'), custImg = cust.querySelector('img'), moodImg = cust.querySelector('.ld-mood');
-  let shownCh = 0, shownWho = null, sel = 0, reacting = null, reactT = 0, waitT = 0, after = [];
+  let shownCh = 0, shownWho = null, sel = 0, reacting = null, reactAt = 0, reactT = 0, waitT = 0, after = [];
 
   function setChapter(ch, animate) {
     if (ch === shownCh) return;
@@ -175,7 +175,7 @@ export function mountLaden(ctx) {
     if (reacting) return;   // Übergabe läuft
     if (g.lastServed) { react(g.lastServed); return; }
     const panel = $('ld-panel');
-    if (!panel.hidden && panel.dataset.kind === 'evening') return;
+    if (!panel.hidden && panel.dataset.kind) return;   // Feierabend, Herrichten oder Kapitel-Feier offen
     const st = board();
     const o = st.active;
     if (o) {
@@ -209,7 +209,8 @@ export function mountLaden(ctx) {
     say(cur.o.customer, wishText(cur.o), kind ? `<span class="ld-kind k-${cur.o.kind}">${rich(kind.short)}</span>` : '');
     $('ld-bon').innerHTML = bonHtml(cur.o);
     // weitere Wartende (antippen = vorziehen)
-    $('ld-queue').innerHTML = q.length > 1 ? `<small>wartet</small>` + q.map((x, k) => (k === sel ? '' : `<button type="button" class="ld-q" data-k="${k}" aria-label="${x.o.customer} vorziehen"><img src="${faceOf(x.o.customer) || ''}" alt=""></button>`)).join('') : '';
+    const tutOn = window.__tutorial && window.__tutorial.active;
+    $('ld-queue').innerHTML = q.length > 1 && !tutOn ? `<small>wartet</small>` + q.map((x, k) => (k === sel ? '' : `<button type="button" class="ld-q" data-k="${k}" aria-label="${x.o.customer} vorziehen"><img src="${faceOf(x.o.customer) || ''}" alt=""></button>`)).join('') : '';
     for (const b of $('ld-queue').querySelectorAll('.ld-q')) b.onclick = (e) => { e.stopPropagation(); sel = +b.dataset.k; shownWho = null; render(); };
     setCta('Gern!', () => {
       const s2 = board();
@@ -239,6 +240,7 @@ export function mountLaden(ctx) {
   function react(info) {
     const g = window.__game;
     reacting = info;
+    reactAt = performance.now();
     g.lastServed = null;
     shownWho = null;
     showCustomer(info.customer, { enter: false });
@@ -345,6 +347,8 @@ export function mountLaden(ctx) {
     const p = $('ld-panel');
     const C = shop.CHAPTERS[ch - 1];
     p.dataset.kind = 'party';
+    clearTimeout(waitT); shownWho = null; custImg.onload = null;
+    cust.classList.remove('in', 'happy', 'sad'); cust.classList.add('gone');   // neuer Laden soll frei zu sehen sein
     p.innerHTML = `<div class="ld-card ld-party"><div class="ld-eyebrow">Neues Kapitel</div><h2>${rich(C.title)}</h2><p class="ld-sub">${rich(C.line)}</p>
       <div class="ld-card-btns"><button class="btn go" type="button">Wunderbar!</button></div></div>`;
     p.classList.add('see');
@@ -373,7 +377,8 @@ export function mountLaden(ctx) {
   $('ld-day').onclick = () => { const d = shop.dayInfo(); ctx.toast(`Tag ${d.day}: ${Math.min(d.served, d.need)} von ${d.need} Kunden bedient – dann ist Feierabend`); };
   $('ld-gear').onclick = () => ctx.settings();
   // Antippen der Bühne während der Übergabe = weiter
-  stage.addEventListener('click', () => { if (reacting) $('ld-accept').click(); });
+  // Antippen überspringt die Reaktion – aber nicht der Tipp, der gerade erst aus der Küche hierher geführt hat
+  stage.addEventListener('click', () => { if (reacting && performance.now() - reactAt > 1200) $('ld-accept').click(); });
 
   function isOpen() { return start.classList.contains('open') && start.classList.contains('home') && !start.classList.contains('orders') && !start.classList.contains('shelf') && !start.classList.contains('lab'); }
 

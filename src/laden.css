@@ -112,7 +112,7 @@
 /* Panels: Feierabend, Herrichten, Kapitel */
 .ld-panel { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: calc(var(--sa-top) + 16px) 14px calc(var(--sa-bottom) + 16px); background: rgba(40, 18, 44, .55); animation: ldFade .3s ease; }
 .ld-panel[hidden] { display: none; }
-.ld-panel.see { background: rgba(40, 18, 44, .12); }
+.ld-panel.see { background: rgba(40, 18, 44, .12); place-items: end center; padding-bottom: calc(var(--sa-bottom) + 96px); }
 @keyframes ldFade { from { opacity: 0; } }
 .ld-card { position: relative; width: min(92vw, 400px); max-height: 100%; overflow-y: auto; background: var(--card-bg); border: 3px solid var(--ol); border-radius: var(--r-card); padding: 18px 16px 16px; box-shadow: var(--sh-3); text-align: center; animation: ldPop2 .4s var(--ease-back); }
 @keyframes ldPop2 { from { transform: scale(.85); opacity: 0; } }
@@ -161,7 +161,7 @@
 .wordmark.wm-sk { gap: 0; }
 .wordmark.wm-sk .wm-1, .wordmark.wm-sk .wm-2 { font-size: clamp(46px, 13.6vw, 66px); }
 .ld-fixcard h2 { padding: 0 34px; }
-#start.home .home-toast { bottom: calc(var(--sa-bottom) + 150px); z-index: 9; }
+#start .home-toast { bottom: calc(var(--sa-bottom) + 150px); z-index: 9; }
 /* Startbildschirm in Laden-Optik: Omas Laden im Abendlicht, weich verschwommen */
 #start:not(.home) .st-bg { background: url('./assets/laden/laden-k3.webp') center / cover no-repeat; filter: blur(3px) saturate(1.05); transform: scale(1.06); }
 #start:not(.home) .st-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 244, 236, .78) 0%, rgba(255, 236, 244, .55) 45%, rgba(255, 228, 240, .7) 100%); }
@@ -187,3 +187,6 @@
 .ld-cust { isolation: isolate; }
 .ld-cust img.ld-mood { position: absolute; left: 50%; top: 0; transform: translateX(-50%); height: 100%; width: auto; opacity: 0; transition: opacity .35s ease; pointer-events: none; }
 .ld-cust img.ld-mood.on { opacity: 1; }
+/* SS-37: im Tutorial keine Warteschlange; Tages-Toast über der Kundin statt hinter dem Bon */
+body.tut-on .ld-queue { display: none; }
+#start .home-toast { bottom: 52%; }

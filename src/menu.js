@@ -480,7 +480,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
     if (!box) return;
     const d = dailyProgress();
     box.hidden = false;
-    box.innerHTML = `<div class="hg-head"><b>Tagesziele</b><small>${d.done}/${d.all}</small></div>`
+    box.innerHTML = `<div class="hg-head"><b>Heutige Ziele</b><small>${d.done}/${d.all}</small></div>`
       + d.goals.map((g) => {
         const pct = Math.round((g.have || 0) / Math.max(1, g.need) * 100);
         return `<div class="hg-row${g.done ? ' done' : ''}"><span>${g.done ? ICON.check + ' ' : ''}${rich(g.title)}</span><span class="hg-n">${g.have}/${g.need}</span><span class="hg-bar"><i style="width:${pct}%"></i></span></div>`;
@@ -494,7 +494,7 @@ export function createMenu({ getCoins, board = null, rooms = null }) {
       const g = list[i];
       if (!g) { pop.hidden = true; pop.innerHTML = ''; refreshStart(); return; }
       pop.hidden = false;
-      pop.innerHTML = `<h3>Tagesziel!</h3><p>${rich(g.title)}</p>`
+      pop.innerHTML = `<h3>Ziel geschafft!</h3><p>${rich(g.title)}</p>`
         + `<div class="dp-rew">${g.coins ? ICON.coin + '<b>+' + g.coins + '</b>' : ''}${g.xp ? '<span>+' + g.xp + ' EP</span>' : ''}</div>`
         + `<button class="btn" type="button">Weiter</button>`;
       const btn = pop.querySelector('.btn');

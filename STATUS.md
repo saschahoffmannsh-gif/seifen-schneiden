@@ -248,3 +248,14 @@ Ablauf Herstellen: Münzen weg, Vorrat +4 sofort gespeichert; Animation ca. 5,6 
 | Diamantstaub | 36 | 100 |
 
 Verpacken: Probenkacheln zeigen „Vorrat N“ statt Münzpreis, ohne Vorrat „Im Labor herstellen“ (Antippen gibt einen Hinweis). Die Probe wird weiter per Hand in 2 Scheiben geschnitten; abgezogen wird sie erst beim Verschicken, Zurücknehmen kostet nichts. Seifenregal-Leiste: Vorrats-Abzeichen je Sorte, Hinweis auf das Labor. Spielstand: neues Feld `labStock` { sorte: anzahl }, fehlt es in alten Ständen, ist der Vorrat leer (max. 12 je Sorte). Chancen-Logik (`sampleChance`, `rollLuxuryAnteil`) unverändert.
+
+## SS-37 – Neubau „Schaumkrone – Omas Seifenladen“
+**Idee:** Aus dem Seifen-Schneidespiel wird ein Laden-Spiel. Kundinnen kommen durch die Tür, sagen ihren Wunsch, man holt Seifen aus dem Regal, schneidet/schmilzt/formt in der Küche, verpackt an der Theke – und die Kundin reagiert im Laden (Gesicht, Sterne, Lohn). Sterne richten Omas verstaubten Laden in 4 Kapiteln wieder her.
+- Konzept, Konkurrenz, Optik, Fortschritt: `/workspace/seifen-shots/ss37/` (konzept.md, konkurrenz.md, optik.md, fortschritt.md).
+- Sicherung des alten Spiels: Tag `v1-vor-neubau`, Branch `v1`.
+
+**Bausteine (src):** `shop.js` (Ladentage 3→5 Kunden, Sternenkasse, 12 Projekte in 3 Kapiteln = 140 Sterne, +3 % Lohn je Projekt, Migration alter Saves mit max. 12 Startsternen), `laden.js/.css` (Laden-Hub, Kundin mit zwei Gesichtern, Bon, Raumleiste, Feierabend, Herrichten, Kapitel-Feier), `wishes.js` (Kundenstimme), Glatte Schnitte + Schnittwunsch in `game.js`, Tutorial mit Oma Lina.
+
+**Phasen online:** A (Laden als Hub), B (Gesichter, eine Bewertung im Laden, Schnittwunsch), C/D siehe fortschritt.md.
+
+**Bekannte Grenzen:** echtes Wischen nur teilweise automatisiert getestet (Headless-WebGL ist langsam); Kapitel 4 hat noch keinen eigenen Abschluss; Ideen „dünne Scheiben“, Feierabend-Schnitzblock, Rhythmus-Schnitt nur im Konzept.

@@ -51,7 +51,7 @@ const STEPS = [
   { id: 'kitchen-bars', text: 'Grün = nah am Soll. „Perfekt!“ heißt ganz genau.', sel: '#order', next: true },
   { id: 'kitchen-cut', text: 'Wische nach unten, bis Vanille bei etwa 60 % liegt.', cut: 'vanille', also: ['#order'] },
   { id: 'kitchen-soap2', text: 'Jetzt Erdbeere: tippe sie im Wandregal an.', kitchenSoap: 'erdbeere' },
-  { id: 'kitchen-cut2', text: 'Noch vier Scheiben Erdbeere – wieder nach unten wischen.', cut: 'erdbeere', also: ['#order'] },
+  { id: 'kitchen-cut2', text: 'Noch vier Scheiben Erdbeere. Tipp: ein flotter Zug ohne Absetzen ist ein glatter Schnitt – das bringt Trinkgeld.', cut: 'erdbeere', also: ['#order'] },
   { id: 'kitchen-melt', text: 'Wenn die Mischung stimmt, tippe auf Schmelzen.', action: /Schmelzen/ },
   { id: 'kitchen-oven', text: 'Einen Moment – die Seife schmilzt in der Schale.' },
   { id: 'kitchen-unmold', text: 'Die Seife ist geschmolzen. Nimm sie aus der Form.', action: /Aus der Form/ },
@@ -388,7 +388,13 @@ function place() {
     });
   }
 
+  // SS-37: Gesicht der Kundin im Laden freihalten (obere Hälfte der Figur)
+  const custEl = document.querySelector('.ld-cust:not(.gone) img');
+  const cb = custEl ? asBox(custEl) : null;
+  if (cb) obstacles.push({ left: cb.left, right: cb.right, top: cb.top, bottom: cb.top + cb.height * 0.5, width: cb.width, height: cb.height * 0.5 });
   const cands = [];
+  const bonB = asBox($('ld-bon'));
+  if (bonB) cands.push({ top: bonB.top - bh - 8, left: (vw - bw) / 2 });
   if (r) {
     cands.push({ top: r.bottom + 12, left: r.left + r.width / 2 - bw / 2 });
     cands.push({ top: r.top - bh - 12, left: r.left + r.width / 2 - bw / 2 });
@@ -525,7 +531,7 @@ function onPointer(e) {
 
 function complete() {
   if (!active) return;
-  active = false;
+  active = false; document.body.classList.remove("tut-on");
   stepId = null;
   save.tutorialDone = true;
   cancelAnimationFrame(raf);
@@ -576,7 +582,7 @@ function start({ replay = false } = {}) {
     if (menu && menu.refresh) menu.refresh();
   }
   introDone = false; barsSeen = false; gradeSeen = false; ribbonSeen = false;
-  active = true;
+  active = true; document.body.classList.add("tut-on");
   stepId = null;
   goto('welcome', { silent: true });
   try { sndOpen(); } catch { /* optional */ }
@@ -628,7 +634,7 @@ function debugShow(id) {
   if (!isDebug()) return false;
   if (!BY_ID[id]) return false;
   if (!active) {
-    active = true;
+    active = true; document.body.classList.add("tut-on");
     window.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('click', onPointer, true);
     window.addEventListener('resize', place);
