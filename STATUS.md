@@ -260,3 +260,8 @@ Verpacken: Probenkacheln zeigen „Vorrat N“ statt Münzpreis, ohne Vorrat „
 
 **Bekannte Grenzen:** echtes Wischen nur teilweise automatisiert getestet (Headless-WebGL ist langsam); Kapitel 4 hat noch keinen eigenen Abschluss; Ideen „dünne Scheiben“, Feierabend-Schnitzblock, Rhythmus-Schnitt nur im Konzept.
 - **Nachtrag 13.12. nachts:** Test-Hook `debugCutStroke` (nur ?debug / window.__test) – ganzes Tutorial automatisch bei 390/360 grün; Kapitel-4-Finale mit Oma Lina; eigene Stimme je Stammkunde; Herzen/Popups sichtbar. Offen: Feierabend-Schnitzblock, „dünne Scheiben“, Gerätetests, Spielertests.
+
+### SS-37 Nachtrag 2 (14.12., früh)
+- Online: Feierabend-Schnitzblock (b2366d2), Meisterladen nach Kapitel 4 (e52a432), Kleinkram (f6bd858): „und noch mehr“ erst ab 5 Sorten, gesperrte Formen im Tutorial ausgeblendet, Popups gestapelt, deutlichere Enttäuschung.
+- Bewusst weggelassen: Kundenwunsch „dünne Scheiben“ (erst nach Gerätetests).
+- Pflicht vor Release: Gerätetests auf drei Handys, Spielertests mit 5 Personen.
