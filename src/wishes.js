@@ -13,6 +13,27 @@ const HELLO = {
 };
 const REGULAR = ['Da bin ich wieder!', 'Hallo, du schon wieder – wie schön!', 'Mein Lieblingsladen!'];
 
+/** SS-37: eigene Stimme je Stammkundin – Begrüßung (ab 1 Herz), Warten in der Küche, Dank bei guter Seife. */
+const VOICE = {
+  Anna: { hi: ['Anna wieder da! Meine Schwester hat deine Seife geklaut.', 'Hallo! Ich hab extra den Umweg über deinen Laden genommen.'], wait: 'Ich schau mir so lange die Schleifen an!', thanks: 'Die stelle ich ins Badregal – ganz vorne!' },
+  Lea: { hi: ['Hi! Meine Yoga-Gruppe fragt schon, wo ich die Seifen herhabe.', 'Lea hier – heute brauch ich was zum Entspannen.'], wait: 'Ich atme so lange ganz tief ein … riecht das hier gut!', thanks: 'Herrlich – die nehme ich heute Abend gleich in die Wanne.' },
+  Clara: { hi: ['Hallo. Ich hab lange überlegt – und komme wieder zu dir.', 'Clara. Kurz und ehrlich: deine Seifen sind die besten.'], wait: 'Kein Stress. Ich lese so lange die Etiketten.', thanks: 'Sauber geschnitten. Das mag ich.' },
+  Mila: { hi: ['Huhu! Meine Locken lieben deine Seifen!', 'Mila ist wieder da – mit neuem Wunsch!'], wait: 'Darf ich mal am Lavendel schnuppern?', thanks: 'Die ist ja zum Anbeißen schön!' },
+  Greta: { hi: ['Guten Tag, Kindchen! Deine Oma hätte sich gefreut.', 'Greta hier – ich war schon bei deiner Oma Stammkundin.'], wait: 'Ich setz mich so lange. Früher stand hier ein Schaukelstuhl.', thanks: 'Genau wie bei Lina damals. Danke dir!' },
+  Ida: { hi: ['Hallo! Ich bring heute Kuchen-Laune mit.', 'Ida! Ich hab dir allen in der Bäckerei erzählt.'], wait: 'Ich zähl so lange die Seifen im Regal … 47!', thanks: 'Die duftet ja wie frisch gebacken!' },
+  Sophie: { hi: ['Hallo! Meine Tochter will nur noch deine Seife.', 'Sophie hier – heute ist Geschenktag!'], wait: 'Ich warte gern – hier ist es so gemütlich.', thanks: 'Die wird ein wunderbares Geschenk!' },
+  Emil: { hi: ['Servus! Ich hab Training, aber für dich hab ich Zeit.', 'Emil wieder! Nach dem Fußball brauch ich deine Seife.'], wait: 'Ich mach so lange Dehnübungen.', thanks: 'Top! Damit riech ich besser als die ganze Mannschaft.' },
+  Ben: { hi: ['Hey! Ich hab Taschengeld gespart – nur für das hier.', 'Ben! Meine Mama sagt, ich soll mal was Schönes kaufen.'], wait: 'Darf ich zugucken, wie du schneidest?', thanks: 'Wow, die schenk ich Mama!' },
+  Paul: { hi: ['Guten Tag. Ich habe meine Notizen dabei – wie letztes Mal.', 'Paul. Ich teste jede Woche eine neue Mischung.'], wait: 'Ich notiere mir so lange die Sorten.', thanks: 'Exakt wie bestellt. Hervorragend.' },
+  Jonas: { hi: ['Hi! Meine Sommersprossen sagen Danke für die milde Seife.', 'Jonas! Ich hab meinem Mitbewohner auch eine versprochen.'], wait: 'Ich spiel so lange mit der Ladenglocke … nur kurz!', thanks: 'Mega! Die teile ich nicht mit dem Mitbewohner.' },
+  Oskar: { hi: ['Moin! Der alte Oskar braucht wieder was für den Bart.', 'Na, Meisterin? Oskar ist wieder da.'], wait: 'Ich hab Zeit. In meinem Alter wartet man gern.', thanks: 'Ha! Mein Bart wird sich freuen.' },
+  Nico: { hi: ['Hey! Ich hab eine Bandprobe, aber erst mal Seife.', 'Nico hier – du hast echt den schönsten Laden der Straße.'], wait: 'Ich summ so lange ein Lied.', thanks: 'Die ist so gut, da schreib ich ein Lied drüber.' },
+  Theo: { hi: ['Yo! Skatepark kann warten.', 'Theo wieder – meine Hände sind schon ganz schmutzig.'], wait: 'Ich warte draußen … nee, doch drinnen. Hier riecht’s besser.', thanks: 'Läuft! Danke dir!' },
+  Otto: { hi: ['Tach! Otto vom Hafen. Wie immer was Kräftiges.', 'Na, wieder fleißig? Otto ist da.'], wait: 'Ich gucke so lange aus dem Fenster. Schönes Glas übrigens.', thanks: 'Anständige Arbeit. Komm ich wieder.' },
+};
+export const voiceOf = (name) => VOICE[name] || null;
+
+
 /** "Vanille" / "Vanille und Erdbeere – halb und halb" / "viel Vanille, etwas Erdbeere" */
 export function mixPhrase(mix) {
   if (!mix || !mix.length) return 'eine Seife';
@@ -35,7 +56,8 @@ export function wishText(o) {
   const c = getCustomer(o.customer);
   const seed = seedOf(o);
   const hearts = friendState(o.customer).hearts || 0;
-  const hello = hearts >= 2 ? pick(REGULAR, seed) : pick(HELLO[(c && c.temper) || 'steady'], seed);
+  const v = VOICE[o.customer];
+  const hello = v && hearts >= 1 && seed % 3 !== 0 ? pick(v.hi, seed) : hearts >= 2 ? pick(REGULAR, seed) : pick(HELLO[(c && c.temper) || 'steady'], seed);
   const items = o.items || [o];
   let body;
   if (items.length === 1) body = `Ich hätte gern ${mixPhrase(items[0].mix)}.`;
@@ -49,7 +71,7 @@ export function wishText(o) {
   if (it0.shape && it0.shape !== DEFAULT_SHAPE && it0.shape.id !== 'klassisch') extra.push(`In ${it0.shape.name === 'Herz' ? 'Herzform' : 'der Form „' + it0.shape.name + '“'}`);
   if (it0.additive) extra.push(`dazu ${it0.additive.name}`);
   if (it0.lux) extra.push(`und ein Hauch <b>${it0.lux.soap.name}</b>`);
-  let tail = extra.length && items.length === 1 ? ' ' + extra.join(', ') + '.' : '';
+  let tail = extra.length && items.length === 1 ? ' ' + extra.join(', ').replace(/^./, (ch) => ch.toUpperCase()) + '.' : '';
   if (o.kind === 'gift') tail += ' Es ist ein Geschenk – bitte besonders hübsch verpacken!';
   else if (o.kind === 'rush') tail += ' Und ich hab’s eilig!';
   else if (o.kind === 'bulk') tail += ' Für die ganze Familie!';
@@ -63,12 +85,16 @@ export function waitText(o, step) {
   const hurried = c && c.temper === 'hurried';
   if (step === 'pack') return hurried ? 'Fertig? Super – jetzt nur noch einpacken!' : 'Oh, ist sie schon fertig? Ich bin gespannt!';
   if (step === 'shelf') return 'Hast du alle Sorten da? Ich warte hier.';
+  const v = o && VOICE[o.customer];
+  if (v && (friendState(o.customer).hearts || 0) >= 1) return v.wait;
   return hurried ? 'Ich warte … aber nicht zu lange, ja?' : 'Lass dir Zeit, ich schaue mich so lange um.';
 }
 
 /** Reaktion bei der Übergabe, je nach Sternen. */
 export function thanksText(name, stars, seed = 0) {
   const s = stars || 0;
+  const v = VOICE[name];
+  if (v && s >= 3.75 && seed % 2 === 0) return v.thanks;
   if (s >= 4.75) return pick(['Wunderschön! Genau so hab ich sie mir vorgestellt!', 'Perfekt! Die zeige ich allen!', 'Wow – die riecht himmlisch!'], seed);
   if (s >= 3.75) return pick(['Die ist richtig toll, danke!', 'Sehr schön geworden, danke dir!', 'Oh, die gefällt mir!'], seed);
   if (s >= 2.75) return pick(['Ganz nett, danke.', 'Danke – fast wie gewünscht.', 'Passt schon, danke!'], seed);
