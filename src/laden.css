@@ -198,7 +198,7 @@ body.tut-on .ld-queue { display: none; }
 .laden.finale .ld-bon, .laden.finale #ld-queue, .laden.finale .ld-cta { visibility: hidden; }
 
 /* SS-37: Feierabend-Schnitzblock */
-.ld-zen { display: grid; gap: 2px; width: 100%; margin: 10px 0 2px; padding: 10px 12px; border-radius: 14px; border: 2px dashed #b48ad6; background: linear-gradient(135deg, #f6efff, #fff6ea); color: var(--ol); font: 600 13px/1.25 var(--f-body); cursor: pointer; }
+.ld-zen { display: grid; gap: 2px; width: 100%; margin: 10px 0 2px; padding: 10px 12px; border-radius: 14px; border: 2px solid #b48ad6; box-shadow: 0 3px 0 #b48ad6; background: linear-gradient(135deg, #f6efff, #fff6ea); color: var(--ol); font: 600 13px/1.25 var(--f-body); cursor: pointer; }
 .ld-zen b { font: 800 16px/1.2 var(--f-head, inherit); color: #7a4fa3; }
 .ld-zen small { opacity: .8; }
 body.zen-mode #order, body.zen-mode #menu-btn, body.zen-mode #hud { visibility: hidden; }
@@ -214,3 +214,5 @@ body.zen-mode #order, body.zen-mode #menu-btn, body.zen-mode #hud { visibility: 
   animation: ldSigh2 2.4s ease-in-out .35s forwards; }
 @keyframes ldSigh2 { 0% { opacity: 0; transform: translateY(-6px) scale(.6); } 20% { opacity: 1; transform: translateY(0) scale(1); } 75% { opacity: 1; transform: translateY(10px); } 100% { opacity: 0; transform: translateY(16px); } }
 .ld-cust.sad img { filter: drop-shadow(0 6px 10px rgba(40, 20, 40, .35)) saturate(.85) brightness(.97); transition: filter .4s; }
+
+.ld-zen:active { transform: translateY(2px); box-shadow: 0 1px 0 #b48ad6; }
