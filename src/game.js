@@ -253,13 +253,21 @@ export class Game {
       soapCount = soapCountFor(level, save.done);
       if ((forceMulti || !multiOnBoard) && level >= 5 && soapCount < 2) soapCount = 2;
     }
-    return makeOrder({
+    const made = makeOrder({
       first, done: save.done, soapCount, kind, level,
       customer: opts.customer,
       avoid: this.noteNames(), avoidRecipes: this.noteRecipes(),
       lux: opts.lux || null, luxPct: opts.luxPct || 0,
       keys: opts.keys, mix: opts.mix,
     });
+    // SS-37: Schnittwunsch – ab Stufe 2 will etwa jede dritte Kundin N glatte Schnitte (ein Zug, ohne Absetzen)
+    const inTut = typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active;
+    if (!first && !inTut && !opts.noCut && level >= 2 && kind !== 'rush' && Math.random() < 0.3) {
+      let tot = 0; for (const v of slicesNeeded(made).values()) tot += v;
+      const need = Math.max(3, Math.min(6, Math.round(tot * 0.45)));
+      made.cut = { need, pay: 8 + need * 3 };
+    }
+    return made;
   }
 
   noteRecipes() { return this.notes ? this.notes.orders.filter(Boolean).map((o) => o.mix.map((m) => m.soap.id + ':' + m.pct).join('+')) : []; }
@@ -2384,6 +2392,10 @@ export class Game {
       const cleanN = this.orderClean || 0;
       const cleanBonus = Math.min(12, cleanN);
       if (cleanBonus) rated.rows.push({ label: `Glatte Schnitte ×${cleanN}`, value: `+${cleanBonus} 🪙`, cls: 'good' });
+      const cutWish = o && o.cut;
+      const cutOk = !!(cutWish && cleanN >= cutWish.need);
+      const cutBonus = cutOk ? cutWish.pay : 0;
+      if (cutWish) rated.rows.push(cutOk ? { label: '✂ Schnittwunsch', value: `+${cutBonus} 🪙 · +1 Stern`, cls: 'good' } : { label: '✂ Schnittwunsch', value: `nur ${cleanN}/${cutWish.need} glatt`, cls: 'bad' });
       this.orderClean = 0; this.cleanCombo = 0;
       if (rushBonus) rated.rows.push({ label: 'Eil-Bonus', value: `+${rushBonus} 🪙`, cls: 'good' });
       if (o && this.packSample) {
@@ -2406,7 +2418,7 @@ export class Game {
       this.deco.reset(); this.ui.setDeco(0);
       this.additives = []; this.quality = null;
       {
-        const total = earned + this.pending + (rated.tip || 0) + fTip + rushBonus + giftCoins + shopBonus + cleanBonus;
+        const total = earned + this.pending + (rated.tip || 0) + fTip + rushBonus + giftCoins + shopBonus + cleanBonus + cutBonus;
         this.lastEarned = total; this.pending = 0;
         const prevCoins = this.coins;
         this.coins += total; save.coins = this.coins;
@@ -2422,8 +2434,8 @@ export class Game {
         save.done = save.done + 1;
         if (fs.length) save.addRating(avg);
         if (o) {
-          const sv = shop.noteServed({ stars: avg || 3, coins: total });
-          this.lastServed = { customer: o.customer, stars: avg || 3, coins: total, gained: sv.gained, seed: o.id || 0 };
+          const sv = shop.noteServed({ stars: avg || 3, coins: total, extra: cutOk ? 1 : 0 });
+          this.lastServed = { customer: o.customer, stars: avg || 3, coins: total, gained: sv.gained, seed: o.id || 0, rows: rated.rows.slice() };
         }
         this.pendingLevelUp = grantOrderXp({ stars: avg || 3, soaps: Math.max(1, fs.length) });
         if (dailyDone) {
@@ -2439,7 +2451,10 @@ export class Game {
           this.pendingLevelUp.newLux = luxuryUnlockedBetween(this.pendingLevelUp.from, this.pendingLevelUp.to);
         } else this.pendingLevelUp = null;
         // SS-18/27: die einzige Bewertung der Bestellung – erst jetzt, nach dem Verschicken, mit Aufschlüsselung
-        if (fs.length) this.ui.showRating({
+        // SS-37: außerhalb des Tutorials bewertet die Kundin im Laden (keine doppelte Karte)
+        const inTut = typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active;
+        this.quickBack = !!(o && !inTut && typeof window !== 'undefined' && window.__laden);
+        if (fs.length && !this.quickBack) this.ui.showRating({
           customer: o && o.customer, avg,
           rows: [...rated.rows, { label: 'Lohn', value: `+${total} 🪙` }],
         });
@@ -2494,7 +2509,7 @@ export class Game {
       // SS-37: Stufenfeier erst nach der Übergabe im Laden (nicht über die Reaktion der Kundin)
       if (up) { if (window.__laden && window.__laden.afterReaction) window.__laden.afterReaction(() => this.ui.showLevelUp(up)); else this.ui.showLevelUp(up); }
     };
-    this.roomT = setTimeout(go, this.rateHold || 3600);   // rateHold: Test-Hook (langsame Probes)
+    this.roomT = setTimeout(go, this.quickBack ? 1150 : (this.rateHold || 3600));   // rateHold: Test-Hook (langsame Probes)
     setTimeout(() => addEventListener('pointerdown', go, true), 700);
   }
 
@@ -2837,12 +2852,18 @@ export class Game {
     if (clean) {
       this.cleanCombo = (this.cleanCombo || 0) + 1; this.orderClean = (this.orderClean || 0) + 1;
       sndCombo(this.cleanCombo);
-      if (this.cleanCombo >= 2) {
+      const cw = this.order && this.order.cut;
+      if (cw && this.orderClean <= cw.need) {
+        if (this.orderClean === cw.need) { this.ui.popup('Schnittwunsch erfüllt! ✂'); try { sndStack(4); } catch { /* */ } if (this.knife) { this.knife.getWorldPosition(_t); fx.dust(_t.x, _t.y, _t.z, [1, 0.85, 0.5], 28); } }
+        else this.ui.popup(`Glatt ${this.orderClean}/${cw.need}`);
+      } else if (this.cleanCombo >= 2) {
         this.ui.popup(this.cleanCombo >= 5 ? `Messerkunst! ×${this.cleanCombo}` : `Glatter Schnitt ×${this.cleanCombo}`);
         if (this.knife) { this.knife.getWorldPosition(_t); fx.dust(_t.x, _t.y, _t.z, [1, 0.92, 0.6], 10 + this.cleanCombo * 3); }
       } else if (this.slicesCut % 2 === 0 || done) this.ui.popup();
     } else {
-      if ((this.cleanCombo || 0) >= 3) this.ui.popup('Serie vorbei');
+      const cw = this.order && this.order.cut;
+      if (cw && (this.orderClean || 0) < cw.need) this.ui.popup('Abgesetzt – zählt nicht');
+      else if ((this.cleanCombo || 0) >= 3) this.ui.popup('Serie vorbei');
       this.cleanCombo = 0;
       if (this.slicesCut % 2 === 0 || done) this.ui.popup();
     }

@@ -30,6 +30,7 @@ export const ICON = {
   gift: S('<rect x="4.5" y="11" width="15" height="9.5" rx="1.4"/><path d="M4.5 11V8.2h15V11M12 8.2v12.3"/><path d="M12 8.2c-2.2-3.4-5.8-2.2-5.8.2 0 1.4 1.8 2.4 5.8 2.4z"/><path d="M12 8.2c2.2-3.4 5.8-2.2 5.8.2 0 1.4-1.8 2.4-5.8 2.4z"/>'),
   crate: S('<path d="M4.5 8.5h15v11h-15z"/><path d="M4.5 12.5h15M9.5 8.5v11M14.5 8.5v11"/><path d="M7 8.5L12 4.5 17 8.5"/>'),
   book: S('<path d="M5 5.5h6.5A3.5 3.5 0 0 1 15 9v10H8.5A3.5 3.5 0 0 0 5 15.5z"/><path d="M15 9h4v10.5h-7.5A3.5 3.5 0 0 1 8.5 16"/><path d="M15 9A3.5 3.5 0 0 1 18.5 12"/>'),
+  knife: S('<path d="M4 19.5L15.5 8l2.5 2.5L6.5 19.5z"/><path d="M15.5 8l2.8-2.8a1.8 1.8 0 0 1 2.5 2.5L18 10.5"/>'),
   clock: S('<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>'),
 
   coin: '<i class="coin" aria-hidden="true"></i>',

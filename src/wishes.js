@@ -53,6 +53,7 @@ export function wishText(o) {
   if (o.kind === 'gift') tail += ' Es ist ein Geschenk – bitte besonders hübsch verpacken!';
   else if (o.kind === 'rush') tail += ' Und ich hab’s eilig!';
   else if (o.kind === 'bulk') tail += ' Für die ganze Familie!';
+  if (o.cut) tail += ` Und bitte <b>${o.cut.need} glatte Schnitte</b> – jeder in einem Zug!`;
   return `${hello} ${body}${tail}`;
 }
 

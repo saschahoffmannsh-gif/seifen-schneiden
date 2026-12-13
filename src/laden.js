@@ -18,7 +18,10 @@ const BG = { 1: bgK1, 2: bgK2, 3: bgK3, 4: bgK4 };
 /** Oberkante der Theke je Ladenbild (Anteil der Bildhöhe): alles darunter liegt vor der Kundin. */
 const COUNTER = { 1: 0.703, 2: 0.706, 3: 0.701, 4: 0.736 };
 const FACES = import.meta.glob('./assets/kunden/*.webp', { eager: true, import: 'default' });
-const faceOf = (name) => FACES[`./assets/kunden/${String(name || '').toLowerCase()}.webp`] || null;
+const faceOf = (name, mood = '') => {
+  const n = String(name || '').toLowerCase();
+  return (mood === 'sad' && FACES[`./assets/kunden/${n}-sad.webp`]) || FACES[`./assets/kunden/${n}.webp`] || null;
+};
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -45,7 +48,8 @@ function bonHtml(o) {
     if (it.shape && it.shape.id !== 'klassisch') ext.push(rich(it.shape.name));
     if (it.additive) ext.push(rich(it.additive.name));
     if (it.lux) ext.push(rich(it.lux.badge || it.lux.soap.name));
-    return `<div class="ld-bon-row">${items.length > 1 ? `<em>${k + 1}</em>` : ''}<div class="ld-bon-mix"><div class="ld-bon-bar">${bar}</div><div class="ld-bon-lab">${lab}${ext.length ? `<span class="x">+ ${ext.join(' · ')}</span>` : ''}</div></div></div>`;
+    const cutTag = k === items.length - 1 && o.cut ? `<span class="ld-bon-cut">${ICON.knife}${o.cut.need}× glatt <b>+${o.cut.pay}</b>${ICON.coin} +1${ICON.star}</span>` : '';
+    return `<div class="ld-bon-row">${items.length > 1 ? `<em>${k + 1}</em>` : ''}<div class="ld-bon-mix"><div class="ld-bon-bar">${bar}</div><div class="ld-bon-lab">${lab}${ext.length ? `<span class="x">+ ${ext.join(' · ')}</span>` : ''}${cutTag}</div></div></div>`;
   }).join('');
 }
 
@@ -57,7 +61,7 @@ export function mountLaden(ctx) {
   root.innerHTML = `
     <div class="ld-stage" aria-hidden="true">
       <div class="ld-bg"></div><div class="ld-bg ld-bg2"></div>
-      <div class="ld-cust"><img alt=""></div>
+      <div class="ld-cust"><img alt=""><img class="ld-mood" alt=""></div>
       <div class="ld-front"></div>
       <div class="ld-glow"></div>
     </div>
@@ -90,7 +94,7 @@ export function mountLaden(ctx) {
 
   const stage = root.querySelector('.ld-stage');
   const bg1 = root.querySelector('.ld-bg'), bg2 = root.querySelector('.ld-bg2'), front = root.querySelector('.ld-front');
-  const cust = root.querySelector('.ld-cust'), custImg = cust.querySelector('img');
+  const cust = root.querySelector('.ld-cust'), custImg = cust.querySelector('img'), moodImg = cust.querySelector('.ld-mood');
   let shownCh = 0, shownWho = null, sel = 0, reacting = null, reactT = 0, waitT = 0, after = [];
 
   function setChapter(ch, animate) {
@@ -114,6 +118,7 @@ export function mountLaden(ctx) {
     if (!name || !url) { cust.classList.remove('in'); cust.classList.add('gone'); return; }
     cust.classList.remove('in', 'happy', 'sad');
     cust.classList.add('gone');
+    moodImg.classList.remove('on');
     const go = () => {
       custImg.src = url;
       custImg.alt = name;
@@ -213,7 +218,21 @@ export function mountLaden(ctx) {
       s2.accept(cur.i);
       sel = 0;
       nav('shelf');
-    }, { pay: `<small>bis</small>${ICON.coin}<b>${Math.round((cur.o.total || cur.o.reward) * 1.25 * (1 + shop.bonusPct()))}</b>` });
+    }, { pay: `<small>bis</small>${ICON.coin}<b>${Math.round((cur.o.total || cur.o.reward) * 1.25 * (1 + shop.bonusPct())) + (cur.o.cut ? cur.o.cut.pay : 0)}</b>` });
+  }
+
+  /** Kleine Herzen steigen über dem Kopf der Kundin auf (Freude). */
+  function floatHearts(n) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (let i = 0; i < n; i++) {
+      const e = h('i', 'ld-heart', '♥');
+      e.style.left = `${42 + Math.random() * 16}%`;
+      e.style.setProperty('--dx', `${(Math.random() - 0.5) * 60}px`);
+      e.style.animationDelay = `${i * 0.12}s`;
+      e.style.fontSize = `${14 + Math.random() * 12}px`;
+      stage.appendChild(e);
+      setTimeout(() => e.remove(), 2200 + i * 120);
+    }
   }
 
   // ---------- Übergabe: Reaktion, Sterne fliegen in die Sternenkasse ----------
@@ -224,8 +243,20 @@ export function mountLaden(ctx) {
     shownWho = null;
     showCustomer(info.customer, { enter: false });
     const st = info.stars || 0;
-    cust.classList.add(st >= 3.75 ? 'happy' : st < 2.75 ? 'sad' : 'happy');
-    say(info.customer, `${rich(thanksText(info.customer, st, info.seed || 0))}<span class="ld-react">${starsRow(st)}<span class="ld-gain">+${info.gained || 0} ${ICON.star}</span></span>`);
+    const mood = st < 2.75 ? 'sad' : 'happy';
+    // Gesichtsausdruck: kurz „Paket anschauen“, dann Freude (Hüpfen + Herzen) oder Enttäuschung (eigenes Bild)
+    setTimeout(() => {
+      if (reacting !== info) return;
+      cust.classList.add(mood);
+      if (mood === 'sad') { const u = faceOf(info.customer, 'sad'); if (u) { moodImg.onload = () => moodImg.classList.add('on'); moodImg.src = u; if (moodImg.complete) moodImg.classList.add('on'); } }
+      else floatHearts(st >= 4.5 ? 7 : 4);
+    }, 380);
+    // kompakte Aufschlüsselung: erst was fehlte, dann Boni (max. 3 Zeilen) + Lohn
+    const rows = (info.rows || []).filter((r) => r.cls === 'bad' || (r.cls === 'good' && /\+|Herzen|Probe|Dankeschön/.test(r.value) && !/%/.test(r.value)));
+    rows.sort((a, b) => (a.cls === 'bad' ? 0 : 1) - (b.cls === 'bad' ? 0 : 1));
+    const list = rows.slice(0, 3).map((r) => `<li class="${r.cls}"><span>${rich(r.label)}</span><b>${rich(String(r.value).replace(/\s*🪙/g, '').replace(/^(\d+) % \/ (\d+) %$/, '$1 % statt $2 %'))}${/🪙/.test(r.value) ? ICON.coin : ''}</b></li>`).join('');
+    say(info.customer, `${rich(thanksText(info.customer, st, info.seed || 0))}<span class="ld-react">${starsRow(st)}<span class="ld-gain">+${info.gained || 0} ${ICON.star}</span></span>`
+      + `<ul class="ld-rows">${list}<li class="sum"><span>Lohn</span><b>+${info.coins || 0}${ICON.coin}</b></li></ul>`);
     $('ld-bon').innerHTML = '';
     $('ld-queue').innerHTML = '';
     const n = Math.round(st);
@@ -238,11 +269,12 @@ export function mountLaden(ctx) {
       const q = after; after = [];
       setTimeout(() => q.forEach((f) => { try { f(); } catch (e) { console.warn(e); } }), 380);
       cust.classList.remove('in', 'happy', 'sad'); cust.classList.add('gone');
+      setTimeout(() => moodImg.classList.remove('on'), 340);
       shownWho = null;
       setTimeout(() => render(), 420);
     };
     setCta('Auf Wiedersehen!', done, { alt: true });
-    reactT = setTimeout(done, 4200);
+    reactT = setTimeout(done, list ? 5600 : 4600);
   }
 
   // ---------- Feierabend ----------
@@ -348,7 +380,7 @@ export function mountLaden(ctx) {
   return {
     render, openFix,
     /** Etwas (z. B. Stufenfeier) erst nach der Übergabe-Reaktion zeigen. */
-    afterReaction(fn) { if (reacting) after.push(fn); else fn(); },
+    afterReaction(fn) { if (reacting || (window.__game && window.__game.lastServed)) after.push(fn); else fn(); },
     get reacting() { return !!reacting; },
     debug: { shop, faceOf },
   };

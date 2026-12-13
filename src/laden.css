@@ -21,7 +21,12 @@
 .ld-cust.gone { opacity: 0; transform: translateX(-50%) translateY(6%) scale(.82); filter: brightness(.7) blur(1px); transition-duration: .32s; }
 .ld-cust.in { animation: ldBob 3.6s ease-in-out .6s infinite; }
 .ld-cust.happy { animation: ldHop .5s var(--ease-back) 2, ldBob 3.6s ease-in-out 1s infinite; }
-.ld-cust.sad { filter: saturate(.75) brightness(.95); }
+.ld-cust.sad { animation: ldSigh .9s ease-out 1, ldBob 4.6s ease-in-out 1s infinite; }
+@keyframes ldSigh { 0% { transform: translateX(-50%) translateY(0); } 40% { transform: translateX(-50%) translateY(2.5%) scale(.985); } 100% { transform: translateX(-50%) translateY(0); } }
+.ld-heart { position: absolute; top: calc(var(--counter) - 37%); z-index: 3; color: #ff6f91; pointer-events: none;
+  text-shadow: 0 2px 4px rgba(120, 30, 60, .3); opacity: 0; animation: ldHeart 1.9s ease-out forwards; }
+@keyframes ldHeart { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 15% { opacity: 1; transform: translate(calc(var(--dx) * .2), -10px) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--dx), -90px) scale(.9); } }
 @keyframes ldBob { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-0.6%); } }
 @keyframes ldHop { 0%, 100% { transform: translateX(-50%) translateY(0); } 40% { transform: translateX(-50%) translateY(-5%) scale(1.02); } }
 
@@ -160,3 +165,25 @@
 /* Startbildschirm in Laden-Optik: Omas Laden im Abendlicht, weich verschwommen */
 #start:not(.home) .st-bg { background: url('./assets/laden/laden-k3.webp') center / cover no-repeat; filter: blur(3px) saturate(1.05); transform: scale(1.06); }
 #start:not(.home) .st-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 244, 236, .78) 0%, rgba(255, 236, 244, .55) 45%, rgba(255, 228, 240, .7) 100%); }
+
+/* SS-37 B: kompakte Aufschlüsselung in der Dankes-Blase */
+.ld-rows { list-style: none; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px dashed rgba(120, 80, 60, .25); font-size: .78em; display: grid; gap: 2px; }
+.ld-rows li { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.ld-rows li span { opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-rows li b { white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.ld-rows li b svg { width: 1em; height: 1em; }
+.ld-rows li.bad b { color: #c2410c; }
+.ld-rows li.good b { color: #2f7d4f; }
+.ld-rows li.sum { font-size: 1.1em; padding-top: 2px; }
+
+.ld-bon-cut { display: inline-flex; align-items: center; gap: 3px; margin-top: 3px; padding: 1px 7px 1px 4px; border-radius: 999px;
+  background: #fff1d6; color: #8a4b12; font-weight: 700; font-size: .92em; border: 1px solid #f1c98a; width: fit-content; }
+.ld-bon-cut .ic { width: 1.05em; height: 1.05em; }
+.ld-bon-cut svg.star { width: .95em; height: .95em; color: #f0b429; }
+.ld-bon-cut b { margin-left: 3px; }
+.ld-bon-lab .ld-bon-cut i.coin { width: 1em; height: 1em; border: 0; border-radius: 0; }
+
+/* SS-37 B: Überblendung zum enttäuschten Gesicht (gleiche Freistellung, kein Sprung) */
+.ld-cust { isolation: isolate; }
+.ld-cust img.ld-mood { position: absolute; left: 50%; top: 0; transform: translateX(-50%); height: 100%; width: auto; opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.ld-cust img.ld-mood.on { opacity: 1; }

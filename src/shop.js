@@ -66,9 +66,9 @@ export const projectDone = (id) => state().projects.includes(id);
 export const bonusPct = () => state().projects.length * PROJECT_BONUS;
 
 /** Nach dem Verschicken: Sterne gutschreiben, Tag zählen. Gibt { gained, day } zurück. */
-export function noteServed({ stars: st = 3, coins = 0 } = {}) {
+export function noteServed({ stars: st = 3, coins = 0, extra = 0 } = {}) {
   const s = state();
-  const gained = Math.max(1, Math.min(5, Math.round(st || 3)));
+  const gained = Math.max(1, Math.min(5, Math.round(st || 3))) + Math.max(0, extra | 0);
   s.stars += gained; s.dayStars += gained; s.earned += gained;
   s.served += 1; s.dayCoins += Math.max(0, coins | 0);
   s.dayBest = Math.max(s.dayBest, st || 0);
