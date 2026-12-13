@@ -319,6 +319,9 @@ function place() {
   const skip = $('guide-skip');
   const vw = innerWidth, vh = innerHeight;
   const topSafe = sa('top') + 8, botSafe = sa('bottom') + 8;
+  // SS-37: im Laden-Tutorial auf kurzen Schirmen kompakte Lina-Karte, damit das Gesicht der Kundin frei bleibt
+  const custNow = document.querySelector('.ld-cust:not(.gone) img');
+  bubble.classList.toggle('compact', !!custNow && vh < 800);
   const HS = 56;
 
   if (r) {
@@ -391,7 +394,8 @@ function place() {
   // SS-37: Gesicht der Kundin im Laden freihalten (obere Hälfte der Figur)
   const custEl = document.querySelector('.ld-cust:not(.gone) img');
   const cb = custEl ? asBox(custEl) : null;
-  if (cb) obstacles.push({ left: cb.left, right: cb.right, top: cb.top, bottom: cb.top + cb.height * 0.5, width: cb.width, height: cb.height * 0.5 });
+  // Kopf der Kundin: mittlere 70 % der Breite, obere 46 % der Höhe (Haare bis Kinn)
+  if (cb) { const mx = cb.width * 0.15; obstacles.push({ left: cb.left + mx, right: cb.right - mx, top: cb.top, bottom: cb.top + cb.height * 0.46, width: cb.width - 2 * mx, height: cb.height * 0.46 }); }
   const cands = [];
   const bonB = asBox($('ld-bon'));
   if (bonB) cands.push({ top: bonB.top - bh - 8, left: (vw - bw) / 2 });
