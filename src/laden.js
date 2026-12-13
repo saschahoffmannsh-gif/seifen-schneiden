@@ -9,6 +9,7 @@ import * as shop from './shop.js';
 import { sndBell, sndOpen, sndStar, sndCoins, sndUnlock, sndFanfare, sndBuzz, haptic } from './audio.js';
 import { labVisible, LAB_MIN_LEVEL } from './luxury.js';
 import { fx } from './fx.js';
+import { save } from './save.js';
 import bgK1 from './assets/laden/laden-k1.webp';
 import bgK2 from './assets/laden/laden-k2.webp';
 import bgK3 from './assets/laden/laden-k3.webp';
@@ -158,7 +159,7 @@ export function mountLaden(ctx) {
     $('ld-coins').innerHTML = `${ICON.coin}<b>${getCoins()}</b>`;
     $('ld-starbank').innerHTML = `${ICON.star}<b>${shop.stars()}</b>`;
     const cheapest = shop.PROJECTS.filter((p) => p.ch === shop.chapter() && !shop.projectDone(p.id)).sort((a, b) => a.cost - b.cost)[0];
-    $('ld-starbank').classList.toggle('ready', !!cheapest && shop.stars() >= cheapest.cost);
+    $('ld-starbank').classList.toggle('ready', cheapest ? shop.stars() >= cheapest.cost : shop.chapter() >= 4 && shop.stars() >= shop.masterInfo().cost);
     const labBtn = root.querySelector('[data-go="lab"]');
     labBtn.hidden = !labVisible();
     const pack = root.querySelector('[data-go="pack"]');
@@ -310,6 +311,15 @@ export function mountLaden(ctx) {
     ctx.toast(`Tag ${d.day}: Die Schaumkrone öffnet – heute kommen ${d.need} Kunden`);
   }
 
+  // ---------- Meisterladen (nach Kapitel 4) ----------
+  function masterHtml() {
+    const m = shop.masterInfo(), can = shop.stars() >= m.cost;
+    return `<p class="ld-final">Alles hergerichtet – Oma Lina ist stolz! Jede Bestellung bringt den vollen Laden-Bonus.</p>
+      <div class="ld-master"><div class="ld-eyebrow">Meisterladen · ${m.level} ${m.level === 1 ? 'Fest' : 'Feste'} gefeiert</div>
+      <button class="ld-proj ld-fest${can ? ' can' : ''}" type="button"><span class="pi">${m.next.icon}</span><span class="pn">Ladenfest: ${rich(m.next.name)}<small>${rich(m.next.line)}</small></span><span class="pc">${ICON.star}<b>${m.cost}</b></span></button>
+      <small class="ld-master-note">Jedes Fest bringt ${m.coins} Münzen – danach kommt die nächste Jahreszeit.</small></div>`;
+  }
+
   // ---------- Laden herrichten ----------
   function openFix(fromEvening = false) {
     const p = $('ld-panel');
@@ -327,11 +337,22 @@ export function mountLaden(ctx) {
       <div class="ld-projects">${ch < 4 ? list.map((x) => {
         const done = shop.projectDone(x.id), can = shop.stars() >= x.cost;
         return `<button class="ld-proj${done ? ' done' : can ? ' can' : ''}" data-id="${x.id}" type="button" ${done ? 'disabled' : ''}><span class="pi">${x.icon}</span><span class="pn">${rich(x.name)}</span><span class="pc">${done ? ICON.check : `${ICON.star}<b>${x.cost}</b>`}</span></button>`;
-      }).join('') : '<p class="ld-final">Alles hergerichtet – Oma Lina wäre so stolz! Jede Bestellung bringt dir jetzt den vollen Laden-Bonus.</p>'}</div>
+      }).join('') : masterHtml()}</div>
       <div class="ld-card-btns"><button class="btn ld-close" type="button">${fromEvening ? 'Zurück' : 'Fertig'}</button></div></div>`;
     p.querySelector('.ld-x').onclick = closeFix;
+    const fest = p.querySelector('.ld-fest');
+    if (fest) fest.onclick = () => {
+      const r = shop.buyMaster();
+      if (!r.ok) { fest.classList.remove('nope'); void fest.offsetWidth; fest.classList.add('nope'); try { sndBuzz(); } catch { /* */ } ctx.toast('Noch nicht genug Sterne – zufriedene Kunden bringen mehr'); return; }
+      const g = window.__game;
+      if (g) { g.coins += r.coins; save.coins = g.coins; if (g.ui && g.ui.setCoins) g.ui.setCoins(g.coins, true); }
+      try { sndFanfare(); haptic(14); fx.sparkle(fest, 30); } catch { /* */ }
+      floatHearts(8);
+      ctx.toast(`${r.season.icon} ${r.season.name}! Die ganze Gasse feiert mit · +${r.coins} Münzen`);
+      hud(); openFix(fromEvening);
+    };
     p.querySelector('.ld-close').onclick = closeFix;
-    for (const b of p.querySelectorAll('.ld-proj:not(.done)')) {
+    for (const b of p.querySelectorAll('.ld-proj:not(.done):not(.ld-fest)')) {
       b.onclick = () => {
         const r = shop.buyProject(b.dataset.id);
         if (!r.ok) {

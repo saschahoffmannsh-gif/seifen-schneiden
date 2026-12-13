@@ -202,3 +202,9 @@ body.tut-on .ld-queue { display: none; }
 .ld-zen b { font: 800 16px/1.2 var(--f-head, inherit); color: #7a4fa3; }
 .ld-zen small { opacity: .8; }
 body.zen-mode #order, body.zen-mode #menu-btn, body.zen-mode #hud { visibility: hidden; }
+
+/* SS-37: Meisterladen */
+.ld-master { margin-top: 8px; display: grid; gap: 6px; }
+.ld-fest .pn { display: grid; gap: 2px; text-align: left; }
+.ld-fest .pn small { font: 500 11.5px/1.25 var(--f-body); opacity: .8; }
+.ld-master-note { font: 600 12px/1.3 var(--f-body); opacity: .75; }

@@ -28,7 +28,7 @@ export const PROJECTS = [
 /** Jedes fertige Projekt: +3 % Lohn auf jeden Auftrag. */
 export const PROJECT_BONUS = 0.03;
 
-function blank() { return { v: 1, day: 1, served: 0, stars: 0, earned: 0, dayCoins: 0, dayStars: 0, dayBest: 0, projects: [], seenCh: 1, zenDay: 0 }; }
+function blank() { return { v: 1, day: 1, served: 0, stars: 0, earned: 0, dayCoins: 0, dayStars: 0, dayBest: 0, projects: [], seenCh: 1, zenDay: 0, master: 0 }; }
 
 /** Laden-Stand laden; alte Spielstände (ohne Feld) bekommen Start-Sterne je nach Erfahrung. */
 export function state() {
@@ -105,6 +105,25 @@ export function seenChapter() { return state().seenCh; }
 export function markChapterSeen(n) { const s = state(); s.seenCh = Math.max(s.seenCh, n); flush(); }
 
 /** Test-Hook */
+/** SS-37: Meisterladen – nach Kapitel 4 wiederkehrende Ladenfeste je Jahreszeit (Sterne -> Münzen + Fest-Toast). */
+export const SEASONS = [
+  { id: 'winter', name: 'Winterzauber', icon: '❄️', line: 'Tannenduft und Zimtseife – die Rosengasse kommt zum Glühwein vorbei.' },
+  { id: 'fruehling', name: 'Frühlingsduft', icon: '🌷', line: 'Tulpen im Fenster, Flieder im Regal – alle wollen Frisches.' },
+  { id: 'sommer', name: 'Sommerfest', icon: '☀️', line: 'Limonade vor der Tür und Zitronenseife für alle.' },
+  { id: 'herbst', name: 'Herbstlicht', icon: '🍂', line: 'Laternen, Honig und Apfelseife – gemütlicher wird’s nicht.' },
+];
+export function masterInfo() {
+  const s = state(), lvl = s.master | 0;
+  return { level: lvl, next: SEASONS[lvl % SEASONS.length], cost: Math.min(60, 30 + lvl * 5), coins: 60 + Math.min(10, lvl) * 10 };
+}
+export function buyMaster() {
+  const s = state(), m = masterInfo();
+  if (chapter() < 4) return { ok: false, why: 'later' };
+  if (s.stars < m.cost) return { ok: false, why: 'stars' };
+  s.stars -= m.cost; s.master = (s.master | 0) + 1; flush();
+  return { ok: true, season: m.next, coins: m.coins, level: s.master };
+}
+
 /** SS-37: Feierabend-Schnitzblock – kleine Belohnung, einmal je Ladentag. */
 export function addStars(n) { const s = state(); s.stars += n; s.earned += n; s.dayStars += n; flush(); }
 export function markZen() { const s = state(); s.zenDay = s.day; flush(); }

@@ -8,7 +8,7 @@ function seedOf(o) { return (o && (o.id * 7 + (o.customer || '').length * 13)) |
 
 const HELLO = {
   calm: ['Guten Tag! Ganz in Ruhe:', 'Hallo, schön warm hier drin!', 'Grüß dich!'],
-  steady: ['Hallo! Ich hätte gern …', 'Hi! Kannst du mir was zaubern?', 'Hallo! Ich weiß genau, was ich will:'],
+  steady: ['Hallo, schön dich zu sehen!', 'Hi! Kannst du mir was zaubern?', 'Hallo! Ich weiß genau, was ich will:'],
   hurried: ['Hi, schnell gesagt:', 'Hallo! Kurz und knapp:', 'Hey! Ich hab nicht viel Zeit:'],
 };
 const REGULAR = ['Da bin ich wieder!', 'Hallo, du schon wieder – wie schön!', 'Mein Lieblingsladen!'];
