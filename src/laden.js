@@ -251,7 +251,7 @@ export function mountLaden(ctx) {
     setTimeout(() => {
       if (reacting !== info) return;
       cust.classList.add(mood);
-      if (mood === 'sad') { const u = faceOf(info.customer, 'sad'); if (u) { moodImg.onload = () => moodImg.classList.add('on'); moodImg.src = u; if (moodImg.complete) moodImg.classList.add('on'); } }
+      if (mood === 'sad') { const sw = h('i', 'ld-sigh', '💧'); stage.appendChild(sw); setTimeout(() => sw.remove(), 2600); const u = faceOf(info.customer, 'sad'); if (u) { moodImg.onload = () => moodImg.classList.add('on'); moodImg.src = u; if (moodImg.complete) moodImg.classList.add('on'); } }
       else floatHearts(st >= 4.5 ? 9 : 6);
     }, 380);
     // kompakte Aufschlüsselung: erst was fehlte, dann Boni (max. 3 Zeilen) + Lohn

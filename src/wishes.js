@@ -64,7 +64,9 @@ export function wishText(o) {
   else {
     const names = [...new Set(items.flatMap((it) => it.mix.map((m) => m.soap.name)))];
     const nw = items.length === 2 ? 'Zwei' : items.length === 3 ? 'Drei' : items.length === 4 ? 'Vier' : String(items.length);
-    body = `${nw} Seifen, bitte – mit ${names.slice(0, 3).map((n) => `<b>${n}</b>`).join(', ')}${names.length > 3 ? ' und mehr' : ''}. Die genauen Mischungen stehen auf meinem Bon.`;
+    const B = (n) => `<b>${n}</b>`;
+    const list = names.length <= 4 ? (names.length > 1 ? `${names.slice(0, -1).map(B).join(', ')} und ${B(names[names.length - 1])}` : B(names[0])) : `${names.slice(0, 3).map(B).join(', ')} und noch mehr`;
+    body = `${nw} Seifen, bitte – mit ${list}. Die genauen Mischungen stehen auf meinem Bon.`;
   }
   const extra = [];
   const it0 = items[0];

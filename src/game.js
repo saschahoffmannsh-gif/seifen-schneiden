@@ -987,7 +987,9 @@ export class Game {
     const want = this.order && this.order.shape;
     this.state = 'shapeSheet';
     const items = SOAP_SHAPES.map((s) => ({ id: s.id, name: s.name, cat: 'Seifenformen', thumb: shapeIconURL(s.id), unlocked: s.unlocked, cost: s.cost, bonus: s.bonus,
-      sub: s === want ? '✔ gewünscht' : (s.bonus ? `+${s.bonus} 🪙` : 'Standard'), shape: s }));
+      sub: s === want ? '✔ gewünscht' : (s.bonus ? `+${s.bonus} 🪙` : 'Standard'), shape: s }))
+      // SS-37: im Tutorial nur freie Formen zeigen – kein Fehltipp auf gesperrte („Oval“)
+      .filter((x) => !(typeof window !== 'undefined' && window.__tutorial && window.__tutorial.active) || x.unlocked);
     this.ui.openSheet(items, {
       title: 'Seifenform wählen', cats: ['Seifenformen'], startCat: 'Seifenformen', coins: () => this.coins,
       onBuy: (x) => this.buy(x.cost, 'shape:' + x.id, () => { x.shape.unlocked = true; }),

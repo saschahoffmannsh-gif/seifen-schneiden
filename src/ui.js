@@ -470,6 +470,8 @@ export function createUI() {
       const long = d.textContent.length > 12;
       if (long) d.style.fontSize = `${Math.min(30, Math.floor(window.innerWidth * 1.5 / d.textContent.length))}px`;
       d.style.left = long || d.textContent.length > 6 ? '50%' : `${44 + Math.random() * 12}%`;   // SS-37: längere Popups („Glatt 2/4“) mittig, nichts ragt raus
+      const n = el.popups.children.length;   // SS-37: gleichzeitige Popups untereinander statt übereinander
+      if (n) d.style.marginTop = `${Math.min(n, 3) * 46}px`;
       el.popups.appendChild(d);
       setTimeout(() => d.remove(), 1150);
     },
