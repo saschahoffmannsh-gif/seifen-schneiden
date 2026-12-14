@@ -120,8 +120,13 @@ export function mountLaden(ctx) {
     cust.classList.remove('in', 'happy', 'sad');
     cust.classList.add('gone');
     moodImg.classList.remove('on');
+    // SS-38: onload sofort lösen und src nur bei Bedarf setzen. Vorher setzte go() die src erneut,
+    // das löste wieder onload -> go() aus: Endlosschleife (Bild-Ladeereignisse + je 6 Oszillatoren der
+    // Glocke pro Durchlauf) – der Speicher wuchs um ~300 MB/s, iOS beendete den Tab („Absturz“).
     const go = () => {
-      custImg.src = url;
+      custImg.onload = null;
+      if (shownWho !== name) return;
+      if (custImg.getAttribute('src') !== url) custImg.src = url;
       custImg.alt = name;
       void cust.offsetWidth;
       cust.classList.remove('gone');

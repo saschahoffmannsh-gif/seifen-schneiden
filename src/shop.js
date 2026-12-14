@@ -42,6 +42,7 @@ export function state() {
   // defensiv: kaputte/fremde Werte reparieren
   for (const [k, v] of Object.entries(blank())) if (typeof s[k] !== typeof v || (typeof v === 'number' && !Number.isFinite(s[k]))) s[k] = Array.isArray(v) ? [] : v;
   if (!Array.isArray(s.projects)) s.projects = [];
+  for (const k of ['day', 'stars', 'served', 'earned', 'master']) s[k] = Math.max(k === 'day' ? 1 : 0, Math.floor(s[k]));   // SS-38
   s.projects = s.projects.filter((id) => PROJECTS.some((p) => p.id === id));
   // SS-37: Phase-A-Migration gab bis zu 40 Startsterne – unberührte Läden auf 12 kürzen, damit Kapitel 1 selbst erlebt wird
   if (!s.m2) { if (!s.projects.length && !s.earned && s.stars > 12) s.stars = 12; s.m2 = 1; save.laden = s; }

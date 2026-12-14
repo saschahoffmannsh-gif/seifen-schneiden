@@ -440,8 +440,12 @@ export function sndUnlock() {
 }
 
 /** SS-37: Ladenglocke über der Tür – zwei helle Messing-Anschläge mit Nachklingen. */
+let lastBell = -1;
 export function sndBell(k = 1) {
   if (!ctx) return;
+  // SS-38: Schutz – höchstens eine Glocke je 0,3 s (nie wieder eine Flut von Oszillatoren)
+  if (ctx.currentTime - lastBell < 0.3) return;
+  lastBell = ctx.currentTime;
   for (const [t, f] of [[0, 1318.5], [0.16, 1568]]) {
     const t0 = ctx.currentTime + t;
     for (const [r, kk, d] of [[1, 1, 0.9], [2.76, 0.35, 0.5], [5.4, 0.12, 0.25]]) {

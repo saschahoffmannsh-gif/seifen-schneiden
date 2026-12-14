@@ -265,6 +265,36 @@
     <button id="guide-skip" class="g-skip">Tutorial überspringen</button>
   </div>
 
+  <!-- SS-38: Fehler-Rettung – statt weißem Bildschirm eine freundliche Meldung; der Spielstand bleibt erhalten -->
+  <div id="rescue" hidden style="position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(60,34,74,.55);font-family:system-ui,-apple-system,sans-serif">
+    <div style="max-width:320px;background:#fffaf2;border:3px solid #4b2a5c;border-radius:22px;padding:22px 20px;text-align:center;color:#4b2a5c;box-shadow:0 5px 0 rgba(75,42,92,.35)">
+      <div style="font-size:40px;line-height:1">🧼</div>
+      <h2 style="margin:8px 0 6px;font-size:21px">Hoppla, da ist etwas verrutscht</h2>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.35">Dein Spielstand ist sicher gespeichert. Lade das Spiel einfach neu.</p>
+      <button id="rescue-btn" type="button" style="font:700 17px system-ui,sans-serif;color:#fff;background:#2fb57a;border:3px solid #4b2a5c;border-radius:16px;padding:10px 26px;box-shadow:0 4px 0 #4b2a5c">Neu laden</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var shown = false, booted = false, errs = [];
+      function show(why) {
+        if (shown) return; shown = true;
+        try { console.error('Rettung:', why); } catch (e) {}
+        var r = document.getElementById('rescue'); if (r) { r.hidden = false; r.style.display = 'flex'; }
+      }
+      window.__rescue = show;
+      window.__booted = function () { booted = true; };
+      document.getElementById('rescue-btn').onclick = function () { location.reload(); };
+      function onErr(msg) {
+        if (!booted) return show(msg);          // Fehler beim Start: sofort helfen
+        var now = Date.now(); errs.push(now); errs = errs.filter(function (t) { return now - t < 5000; });
+        if (errs.length >= 8) show('viele Fehler: ' + msg);   // danach nur bei Fehlerflut
+      }
+      window.addEventListener('error', function (e) { if (e.target && e.target !== window && e.target.tagName) return; onErr(e.message || 'Fehler'); });
+      window.addEventListener('unhandledrejection', function (e) { onErr(String(e.reason && e.reason.message || e.reason)); });
+      setTimeout(function () { if (!booted) show('Start dauert zu lange'); }, 25000);
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

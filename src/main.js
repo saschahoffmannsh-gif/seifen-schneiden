@@ -129,7 +129,7 @@ ui.showFps(showFps);
 let fpsFrames = 0, fpsTime = 0, worst = 0;
 
 // Hauptschleife: Delta-Time (begrenzt) + fester Physik-Zeitschritt
-let last = performance.now(), acc = 0, time = 0;
+let last = performance.now(), acc = 0, time = 0, frameErrs = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000;
@@ -138,7 +138,8 @@ function frame(now) {
   if (dt < 0) dt = 0;
   time += dt;
 
-  game.update(dt, time);
+  // SS-38: ein Fehler im Bild darf die Schleife nicht stoppen; bei Dauerfehler die Rettung zeigen
+  try { game.update(dt, time); frameErrs = 0; } catch (e) { if (++frameErrs === 1) console.error(e); if (frameErrs > 90 && window.__rescue) window.__rescue(e && e.message); }
 
   acc += dt;
   let steps = 0;
@@ -160,6 +161,7 @@ function frame(now) {
   }
 }
 requestAnimationFrame(frame);
+if (window.__booted) window.__booted();   // SS-38: Start geschafft
 
 // PWA: Service Worker nur im Produktions-Build, nicht im Vite-Dev-Server.
 // Neues Deploy schreibt ein neues sw.js (Versions-Hash) – der alte Cache wird beim Aktivieren verworfen.

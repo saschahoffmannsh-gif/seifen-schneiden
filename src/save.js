@@ -2,9 +2,33 @@
 const KEY = 'seifen-save-v1';
 
 function read() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};   // SS-38: nur echte Objekte
+  } catch { return {}; }
 }
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v, d = 0, max = 1e9) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.min(max, +v)) : d);
 const data = Object.assign({ coins: 0, unlocked: [], stock: {} }, read());
+// SS-38: Spielstand robust machen – kaputte, fehlende oder alte Felder bekommen sichere Werte.
+data.coins = Math.floor(num(data.coins));
+if (data.done != null) data.done = Math.floor(num(data.done, 0, 1e6));
+if (data.sortXp != null) data.sortXp = Math.floor(num(data.sortXp, 0, 1e7));
+if (data.tutorial != null && typeof data.tutorial !== 'boolean') delete data.tutorial;
+if (data.rating != null) { const r = isObj(data.rating) ? data.rating : {}; const n = Math.floor(num(r.n, 0, 1e6)); data.rating = { n, sum: n ? Math.min(num(r.sum, n * 3), n * 5) : 0 }; }
+if (data.friends != null) {
+  if (!isObj(data.friends)) data.friends = {};
+  for (const [k, f] of Object.entries(data.friends)) {
+    if (!isObj(f)) { delete data.friends[k]; continue; }
+    f.xp = num(f.xp); f.hearts = Math.floor(num(f.hearts, 0, 5)); f.orders = Math.floor(num(f.orders));
+    if (!Array.isArray(f.gifts)) f.gifts = [];
+    if (f.samples != null && !isObj(f.samples)) f.samples = {};
+    if (f.sampleRich != null && !isObj(f.sampleRich)) f.sampleRich = {};
+  }
+}
+if (data.daily != null && !(isObj(data.daily) && Array.isArray(data.daily.goals) && data.daily.goals.every(isObj))) data.daily = null;
+if (data.labStock != null && !isObj(data.labStock)) data.labStock = {};
+if (data.laden != null && !isObj(data.laden)) data.laden = null;
 // Alte Spielstände: Lavendelzweige und lose Rosenblätter gibt es nicht mehr (nur noch echte Blüten).
 // Wer sie gekauft hatte, bekommt die gleichwertige Blüte frei; unbekannte Einträge stören nicht.
 const RENAMED = { 'deco:lavendel': 'deco:hortensien', 'deco:rosenblaetter': 'deco:kirschblueten' };
